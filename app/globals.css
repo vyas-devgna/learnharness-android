@@ -115,9 +115,13 @@
 	.fixed.inset-0.items-center:is(.z-50, .z-\[60\]) .justify-end > button:is([class~="text-destructive"], [data-variant="destructive"]) { border-color: color-mix(in oklab, var(--destructive) 50%, transparent); }
 	[data-lh-menu], .lh-sheet {
 		position: fixed !important; inset: auto 8px max(8px, env(safe-area-inset-bottom)) 8px !important;
-		width: auto !important; max-width: none !important; max-height: 60dvh !important; margin: 0 !important;
+		width: auto !important; max-width: none !important;
+		max-height: min(60dvh, calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))) !important;
+		margin: 0 !important;
 		z-index: 60; background: var(--card);
 	}
+	/* Wide display formulas scroll inside their container instead of the page. */
+	.katex-display { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
 	/* Statements get the row: the empty column spacers and per-chain dates yield. */
 	.lh-chain-row[data-testid^="prop-row-"] > :is(.lh-chain-column-props, .lh-chain-column-created),
 	.lh-chain-row[data-testid^="chain-row-"] > .lh-chain-column-created { display: none; }
@@ -137,6 +141,15 @@
 
 @media (max-width: 900px), (max-height: 480px) {
 	[role="dialog"] { max-height: calc(100dvh - 16px); overflow-y: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
 }
 
 /*

@@ -803,7 +803,7 @@ function SessionsSidebar() {
 							aria-label={`Filter: ${label}`}
 							onClick={() => setFilter(f)}
 							className={cn(
-								"flex min-h-10 flex-1 items-center justify-center gap-1 rounded-sm px-2 py-1 text-[11px] uppercase tracking-wider transition-colors sm:min-h-0",
+								"flex min-h-10 flex-1 items-center justify-center gap-1 rounded-sm px-1.5 py-1 text-[11px] uppercase tracking-normal transition-colors sm:min-h-0 sm:px-2 sm:tracking-wider",
 								kindFilter === f
 									? "bg-accent text-foreground"
 									: "text-muted-foreground hover:text-foreground",
