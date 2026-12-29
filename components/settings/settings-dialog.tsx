@@ -326,7 +326,7 @@ export function SettingsDialogBody({
 							onClick={() => setActive(s.id)}
 						>
 							<Icon className="size-4 shrink-0" aria-hidden="true" />
-							<span>{s.label}</span>
+							{s.label}
 						</button>
 						);
 					})}

@@ -68,6 +68,73 @@
 	.lh-question-dock [role="radio"], .lh-question-dock [role="checkbox"], .lh-practice-dock button { min-height: 48px; }
 }
 
+/* Touch ergonomics: every control answers a 44px fingertip without repainting.
+   The hit box grows invisibly; `position` sits in the base layer so the
+   absolute/fixed utilities still win. */
+@layer base {
+	@media (pointer: coarse), (max-width: 639px) {
+		:where(button, a[href], [role="switch"], [role="checkbox"], [role="radio"]) { position: relative; }
+		:where(button, a[href]:not(p a, li a), [role="switch"], [role="checkbox"], [role="radio"])::after {
+			content: ""; position: absolute; inset: min(0px, calc((100% - 44px) / 2));
+		}
+	}
+}
+
+@media (pointer: coarse), (max-width: 639px) {
+	/* 16px stops the focus zoom; fields are a full fingertip tall. */
+	input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select { font-size: 16px; }
+	input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), select { min-height: 44px; }
+	/* The confidence slider is excluded: its painted rail is aligned to the native height. */
+	input[type="range"]:not([data-testid="confidence-slider"]) { min-height: 44px; }
+	input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
+	label:has(> input[type="checkbox"], > input[type="radio"]) { min-height: 44px; }
+	/* Dense lists grow for real: overlapping invisible boxes would mis-tap. */
+	[data-testid="session-row"] { min-height: 52px; }
+	[data-testid^="sort-"] { min-height: 44px; }
+	.lh-chain-row { min-height: 44px; }
+	.lh-chain-row button::after { inset: -14px -2px; }
+	.lh-chain-row > [role="checkbox"]::after, .lh-chain-row > button:first-of-type::after { left: -12px; }
+	.lh-chain-table [data-testid^="cluster-thread-"], .lh-chain-table [data-testid^="chain-thread-"] { top: 29px; bottom: 15px; }
+}
+
+@media (max-width: 639px) {
+	/* Reading distance on a handheld: nothing below the 12.5px ladder rung. */
+	.text-xs, .text-\[10px\], .text-\[11px\] { font-size: var(--text-sm); }
+
+	/* Dialogs, menus and popovers rise from the bottom, inside thumb reach. */
+	.fixed.inset-0.items-center:is(.z-50, .z-\[60\]) { align-items: flex-end; }
+	.fixed.inset-0.items-center:is(.z-50, .z-\[60\]) > :not(.lh-settings-dialog, .lh-setup-dialog) {
+		width: 100%; max-width: 100%; margin: 0; overflow-y: auto;
+		max-height: calc(100dvh - 16px - env(safe-area-inset-top));
+		border-radius: 16px 16px 0 0;
+		padding-bottom: max(20px, env(safe-area-inset-bottom));
+	}
+	.fixed.inset-0.items-center:is(.z-50, .z-\[60\]) .justify-end > button {
+		flex: 1; min-height: 48px; font-size: var(--text-base); border: 1px solid var(--border);
+	}
+	.fixed.inset-0.items-center:is(.z-50, .z-\[60\]) .justify-end > button:is([class~="text-destructive"], [data-variant="destructive"]) { border-color: color-mix(in oklab, var(--destructive) 50%, transparent); }
+	[data-lh-menu], .lh-sheet {
+		position: fixed !important; inset: auto 8px max(8px, env(safe-area-inset-bottom)) 8px !important;
+		width: auto !important; max-width: none !important; max-height: 60dvh !important; margin: 0 !important;
+		z-index: 60; background: var(--card);
+	}
+	/* Statements get the row: the empty column spacers and per-chain dates yield. */
+	.lh-chain-row[data-testid^="prop-row-"] > :is(.lh-chain-column-props, .lh-chain-column-created),
+	.lh-chain-row[data-testid^="chain-row-"] > .lh-chain-column-created { display: none; }
+	/* The quiz keeps its options in view: a shorter thinking field, no key hints. */
+	.lh-question-dock textarea { min-height: 44px; }
+	.lh-key-hint { display: none; }
+}
+
+/* Smallest phones: names beat dates. */
+@media (max-width: 359px) {
+	.lh-chain-table .lh-chain-column-created { display: none; }
+}
+/* Short screens: the placeholder already says what the thinking field is for. */
+@media (max-height: 640px) and (max-width: 639px) {
+	.lh-question-dock [data-testid="thinking-field"] > .lh-field-label { display: none; }
+}
+
 @media (max-width: 900px), (max-height: 480px) {
 	[role="dialog"] { max-height: calc(100dvh - 16px); overflow-y: auto; }
 }

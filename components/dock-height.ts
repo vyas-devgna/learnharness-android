@@ -65,9 +65,12 @@ export function syncDockHeight(elements: DockHeightElements, expanded: boolean) 
 		shellBorderHeight: pixels(shellStyle.borderTopWidth) + pixels(shellStyle.borderBottomWidth),
 		contentHeight: height(content),
 		questionHeight: question ? height(question) : null,
-		questionPaddingHeight: questionStyle
-			? pixels(questionStyle.paddingTop) + pixels(questionStyle.paddingBottom)
-			: 0,
+		// On short screens (landscape phones) a sliver of question is unreadable:
+		// below this floor the whole dock scrolls instead.
+		questionPaddingHeight: Math.max(
+			questionStyle ? pixels(questionStyle.paddingTop) + pixels(questionStyle.paddingBottom) : 0,
+			typeof window !== "undefined" && window.innerHeight <= 500 ? 120 : 0,
+		),
 	});
 	if (budget.questionMaxHeight === null) block.style.removeProperty("--dock-max-h");
 	else block.style.setProperty("--dock-max-h", budget.scrollWholeContent ? "none" : `${budget.questionMaxHeight}px`);

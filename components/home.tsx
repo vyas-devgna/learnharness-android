@@ -312,7 +312,7 @@ export function Home({
 										}
 									>
 										{m === "practice" ? <DumbbellIcon aria-hidden="true" className="size-3.5 sm:size-3" /> : <BookOpenIcon aria-hidden="true" className="size-3.5 sm:size-3" />}
-										<span className="hidden sm:inline">{m === "teach" ? "Teach" : "Practice"}</span>
+										<span>{m === "teach" ? "Teach" : "Practice"}</span>
 									</button>
 								))}
 							</div>

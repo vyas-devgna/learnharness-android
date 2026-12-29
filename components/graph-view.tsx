@@ -492,7 +492,7 @@ function GraphSettingsControl({
 				// (pr-2.5) -> scrollbar -> 10px (p-2.5) -> panel edge. The
 				// scrollbar itself does NOT move: it stays pinned at the same
 				// distance from the panel's right border.
-				<div className="absolute right-0 top-full mt-2 flex max-h-[60vh] w-72 flex-col rounded-xl border bg-card/85 p-2.5 shadow-lg backdrop-blur">
+				<div className="lh-sheet absolute right-0 top-full mt-2 flex max-h-[60vh] w-72 flex-col rounded-xl border bg-card/85 p-2.5 shadow-lg backdrop-blur">
 					<div className="flex flex-col gap-2 overflow-y-auto pr-2.5">
 							{/* Size/zoom/region sliders: LADDER-mapped 0-100, step 10 (11
 							    stops, every DEFAULT dead-center at 50, every value a nice
@@ -868,7 +868,7 @@ export function GraphChromeRow({
 	return (
 		<>
 			{!isEmpty && (
-				<div className="graph-chrome-fade-in w-36 min-w-0 shrink rounded-xl border bg-card/85 px-1 py-[3px] shadow-lg backdrop-blur sm:w-56">
+				<div className="graph-chrome-fade-in w-36 min-w-0 shrink max-sm:basis-24 max-sm:grow rounded-xl border bg-card/85 px-1 py-[3px] shadow-lg backdrop-blur sm:w-36 lg:w-56">
 					<Hint
 						// ⌘F focuses node search (surface-scoped registry action).
 						label="Search nodes"
@@ -876,7 +876,7 @@ export function GraphChromeRow({
 						side="bottom"
 					>
 					<div className="relative">
-						<SearchIcon className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+						<SearchIcon className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground max-sm:left-2" />
 						<input
 							ref={searchInputRef}
 							value={query}
@@ -884,7 +884,7 @@ export function GraphChromeRow({
 							placeholder="Search nodes…"
 							aria-label="Search nodes"
 							spellCheck={false}
-							className="h-9 w-full rounded-lg border bg-background pl-8 text-xs outline-none placeholder:text-muted-foreground focus:border-ring sm:h-7"
+							className="h-9 w-full rounded-lg border bg-background pl-8 text-xs outline-none max-sm:pl-7 max-sm:placeholder:text-sm max-[359px]:placeholder:opacity-0 placeholder:text-muted-foreground focus:border-ring sm:h-7"
 						/>
 					</div>
 					</Hint>
@@ -1563,7 +1563,7 @@ export function GraphView({
 			    The width cap lives HERE on the absolute element (100% resolves
 			    against the full-bleed parent); the action row stays inside
 			    that cap and wraps only when a narrow window needs it. */}
-			<div className="lh-no-drag lh-wco-floating lh-safe-top absolute right-2 top-2 z-10 flex max-w-[calc(100%-5.5rem)] flex-col items-end gap-2">
+			<div className="lh-no-drag lh-wco-floating lh-safe-top absolute right-2 top-2 z-10 flex max-w-[calc(100%-4rem)] flex-col sm:max-w-[calc(100%-5.5rem)] items-end gap-2">
 			{/* z-20 (2026-09-20): the row paints above the cost number below
 			    it — without this, the later-in-DOM cost control layered over
 			    the settings/coverage dropdowns (owner report), still hoverable

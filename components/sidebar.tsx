@@ -810,7 +810,7 @@ function SessionsSidebar() {
 							)}
 						>
 							<Icon className="size-3.5 shrink-0 sm:hidden" aria-hidden="true" />
-							<span className="hidden sm:inline">{label}</span>
+							<span>{label}</span>
 						</button>
 					))}
 				</div>
