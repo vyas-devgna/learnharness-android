@@ -50,7 +50,7 @@ jobs:
       - run: npm run build
       - run: node scripts/build-server.mjs
       - name: Install Android native packaging tools
-        run: sudo apt-get update && sudo apt-get install -y binutils libarchive-tools patchelf
+        run: sudo apt-get update && sudo apt-get install -y binutils libarchive-tools patchelf gnupg
       - name: Install pinned Android NDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
       - name: Install pinned Rust toolchain
@@ -62,10 +62,26 @@ jobs:
       - run: android/gradlew -p android testDebugUnitTest assembleDebug lintDebug
       - name: Verify package identity and native payload
         run: |
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
-          test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" = "ai.learnharness.android"
-          python3 android/verify_apk.py --application-id ai.learnharness.android "$apk"
-          python3 -m unittest android.tests.test_verify_apk
+          out=android/app/build/outputs/apk/debug
+          apks=("$out/app-arm64-v8a-debug.apk" "$out/app-universal-debug.apk")
+          for apk in "${apks[@]}"; do
+            test -f "$apk"
+            test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" = "ai.learnharness.android"
+            python3 android/verify_apk.py --application-id ai.learnharness.android "$apk"
+          done
+          (cd "$out" && sha256sum app-arm64-v8a-debug.apk app-universal-debug.apk > SHA256SUMS.txt)
+          cat "$out/SHA256SUMS.txt"
+          python3 -m unittest android.tests.test_verify_apk android.tests.test_prepare
+      - name: Upload Debug APKs (split + universal)
+        uses: actions/upload-artifact@v7
+        with:
+          name: learnharness-apks
+          path: |
+            android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+            android/app/build/outputs/apk/debug/app-universal-debug.apk
+            android/app/build/outputs/apk/debug/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
 
   standalone:
     name: Standalone (${{ matrix.platform }})

@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Bundle the existing production server and checksum-pinned Android runtime."""
+import argparse
 import base64
+import gzip
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
+import tempfile
 import urllib.request
 import zipfile
 
@@ -17,25 +20,174 @@ CACHE = ROOT / "runtime/cache"
 NATIVE = ROOT / "app/src/main/jniLibs/arm64-v8a"
 ASSETS = ROOT / "app/src/main/assets"
 BASE = "https://packages.termux.dev/apt/termux-main/"
+INDEX_RELPATH = "main/binary-aarch64/Packages.gz"
 RESVG_REV = "9ca058462ac529120c8cc84ddcd6fef644cc5406"
 RESVG_SHA256 = "7ce8697451237577d473361aa688917a48cba00c4a8f3302a833455c9c2013fa"
+NETWORK_TIMEOUT = 60
 
 
 def run(*args, **kwargs):
     return subprocess.check_output(args, **kwargs).decode().strip()
 
 
-def download(url, file, algorithm, expected):
-    if not file.exists():
-        temporary = file.with_suffix(".part")
-        urllib.request.urlretrieve(url, temporary)
-        temporary.rename(file)
-    if hashlib.new(algorithm, file.read_bytes()).digest() != expected:
-        raise RuntimeError(f"Checksum mismatch: {file.name}")
+def file_digest(file: Path, algorithm: str) -> bytes:
+    digest = hashlib.new(algorithm)
+    with file.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.digest()
+
+
+def download(url: str, file: Path, algorithm: str, expected: bytes, timeout: int = NETWORK_TIMEOUT) -> None:
+    if file.is_file() and file_digest(file, algorithm) == expected:
+        return
+    temporary = file.with_suffix(file.suffix + ".part")
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response, temporary.open("wb") as out:
+            shutil.copyfileobj(response, out)
+        if file_digest(temporary, algorithm) != expected:
+            raise RuntimeError(f"Checksum mismatch: {file.name}")
+        temporary.replace(file)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def needed(file):
     return re.findall(r"\(NEEDED\).*\[(.*?)\]", run("readelf", "-d", str(file)))
+
+
+def find_termux_keyring() -> Path:
+    for path in (
+        ROOT / "runtime/termux-archive-keyring.gpg",
+        Path("/usr/share/keyrings/termux-archive-keyring.gpg"),
+        Path("/data/data/com.termux/files/usr/share/keyrings/termux-archive-keyring.gpg"),
+    ):
+        if path.is_file():
+            return path
+    raise RuntimeError("Missing Termux archive keyring to verify dists/stable/InRelease")
+
+
+def parse_inrelease_sha256(verified_text: str, relpath: str = INDEX_RELPATH) -> str:
+    matches = []
+    in_sha256_section = False
+    for raw_line in verified_text.splitlines():
+        line = raw_line.rstrip("\r")
+        if line == "SHA256:":
+            in_sha256_section = True
+            continue
+        if in_sha256_section:
+            if not line.startswith((" ", "\t")):
+                in_sha256_section = False
+                continue
+            parts = line.split()
+            if len(parts) >= 3 and parts[2] == relpath:
+                matches.append(parts[0].lower())
+    if len(matches) != 1 or not re.fullmatch(r"[0-9a-f]{64}", matches[0]):
+        raise RuntimeError(f"Missing or invalid {relpath} SHA256 in verified Termux InRelease")
+    return matches[0]
+
+
+def parse_deb822_packages(raw_index: str, wanted_packages) -> dict[str, dict[str, str]]:
+    wanted = set(wanted_packages)
+    live: dict[str, dict[str, str]] = {}
+    for block in re.split(r"\r?\n[ \t]*\r?\n+", raw_index.strip()):
+        if not block.strip():
+            continue
+        pkg: dict[str, str] = {}
+        key = None
+        for line in block.splitlines():
+            if not line:
+                continue
+            if line[0].isspace():
+                if key is not None:
+                    pkg[key] += "\n" + line.strip()
+                continue
+            if ":" in line:
+                key, value = line.split(":", 1)
+                key = key.strip()
+                pkg[key] = value.strip()
+        name = pkg.get("Package")
+        if not name or name not in wanted:
+            continue
+        arch = pkg.get("Architecture")
+        if arch not in {"aarch64", "all"}:
+            continue
+        if name in live:
+            raise RuntimeError(f"Duplicate Termux package entry for {name}")
+        filename = pkg.get("Filename", "")
+        rel = PurePosixPath(filename)
+        if (
+            not filename
+            or rel.is_absolute()
+            or not filename.startswith("pool/main/")
+            or not filename.endswith(".deb")
+            or ".." in rel.parts
+            or "\\" in filename
+            or any(ch.isspace() for ch in filename)
+        ):
+            raise RuntimeError(f"Unsafe Termux package filename for {name}: {filename}")
+        sha256 = pkg.get("SHA256", "").lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+            raise RuntimeError(f"Invalid SHA256 for {name}: {sha256}")
+        version = pkg.get("Version", "")
+        if not version:
+            raise RuntimeError(f"Missing Version for {name}")
+        if name == "nodejs" and not re.match(r"^(?:\d+:)?26\.", version):
+            raise RuntimeError(f"Unexpected Node.js major version in Termux index: {version}")
+        live[name] = {
+            "Version": version,
+            "Filename": filename,
+            "SHA256": sha256,
+        }
+    missing = sorted(wanted - set(live))
+    if missing:
+        raise RuntimeError(f"Missing required Termux packages in live index: {', '.join(missing)}")
+    return live
+
+
+def fetch_verified_termux_index(wanted_packages) -> dict[str, dict[str, str]]:
+    keyring = find_termux_keyring()
+    if not shutil.which("gpgv"):
+        raise RuntimeError("Install gpgv (package: gnupg) to verify dists/stable/InRelease")
+
+    with urllib.request.urlopen(BASE + "dists/stable/InRelease", timeout=NETWORK_TIMEOUT) as response:
+        inrelease_bytes = response.read()
+
+    # Parse only the signed payload written by gpgv, never raw clearsigned bytes.
+    with tempfile.TemporaryDirectory() as tmpdir:
+        inrelease_file = Path(tmpdir) / "InRelease"
+        verified_file = Path(tmpdir) / "Release"
+        inrelease_file.write_bytes(inrelease_bytes)
+        subprocess.run(
+            ["gpgv", "--keyring", str(keyring), "--output", str(verified_file), str(inrelease_file)],
+            check=True,
+        )
+        verified_text = verified_file.read_text(encoding="utf-8")
+
+    expected_gz_sha256 = parse_inrelease_sha256(verified_text, INDEX_RELPATH)
+    with urllib.request.urlopen(BASE + f"dists/stable/{INDEX_RELPATH}", timeout=NETWORK_TIMEOUT) as response:
+        gz_bytes = response.read()
+    if hashlib.sha256(gz_bytes).hexdigest() != expected_gz_sha256:
+        raise RuntimeError("Packages.gz SHA256 mismatch against verified InRelease")
+
+    raw_index = gzip.decompress(gz_bytes).decode("utf-8")
+    return parse_deb822_packages(raw_index, wanted_packages)
+
+
+def extract_node_version(version: str) -> str:
+    return re.sub(r"^(?:\d+:)?([0-9]+\.[0-9]+\.[0-9]+).*$", r"\1", version)
+
+
+def build_sources_text(node_version: str) -> str:
+    return (
+        "LearnHarness: https://github.com/amosblomqvist/learnharness (AGPL-3.0)\n"
+        "Android port source accompanies the APK.\n"
+        "Termux build recipes and patches: https://github.com/termux/termux-packages\n"
+        "Exact binaries and SHA-256 checksums: termux-lock.json\n"
+        f"Node.js: https://nodejs.org/dist/v{node_version}/\n"
+        f"resvg source: https://github.com/yisibl/resvg-js/tree/{RESVG_REV} (MPL-2.0); Cargo.lock accompanies the source.\n"
+        "Canvas source/version: package-lock.json in the source archive.\n"
+    )
 
 
 def build_resvg():
@@ -84,6 +236,14 @@ def build_resvg():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--update-lock",
+        action="store_true",
+        help="Refresh runtime/termux-lock.json from Termux's gpgv-verified Packages.gz index",
+    )
+    args = parser.parse_args()
+
     CACHE.mkdir(parents=True, exist_ok=True)
     ASSETS.mkdir(parents=True, exist_ok=True)
     if NATIVE.exists():
@@ -93,13 +253,28 @@ def main():
     if unpacked.exists():
         shutil.rmtree(unpacked)
     unpacked.mkdir()
-    packages = json.loads((ROOT / "runtime/termux-lock.json").read_text())
-    for name, package in packages.items():
-        file = CACHE / (name + ".deb")
-        download(BASE + package["Filename"], file, "sha256", bytes.fromhex(package["SHA256"]))
+    lock_path = ROOT / "runtime/termux-lock.json"
+    packages = json.loads(lock_path.read_text())
+    if args.update_lock:
+        live_index = fetch_verified_termux_index(packages.keys())
+        resolved_packages = {name: live_index[name] for name in packages}
+    else:
+        resolved_packages = packages
+
+    for name, package in resolved_packages.items():
+        digest = package["SHA256"].lower()
+        file = CACHE / f"{name}-{digest[:12]}.deb"
+        download(BASE + package["Filename"], file, "sha256", bytes.fromhex(digest))
         member = next(x for x in run("ar", "t", str(file)).splitlines() if x.startswith("data.tar."))
         data = subprocess.check_output(["ar", "p", str(file), member])
         subprocess.run(["bsdtar", "-xf", "-", "-C", str(unpacked)], input=data, check=True)
+
+    if args.update_lock and resolved_packages != packages:
+        tmp_lock = lock_path.with_suffix(".json.tmp")
+        tmp_lock.write_text(json.dumps(resolved_packages, indent=2) + "\n")
+        tmp_lock.replace(lock_path)
+
+    node_version = extract_node_version(resolved_packages["nodejs"]["Version"])
     prefix = unpacked / "data/data/com.termux/files/usr"
     libraries = prefix / "lib"
     # Android extracts lib*.so from the APK into an executable, read-only directory.
@@ -172,15 +347,7 @@ def main():
     shutil.copytree(prefix / "share/doc", notices / "termux/doc", symlinks=True)
     shutil.copytree(prefix / "share/LICENSES", notices / "termux/LICENSES")
     shutil.copyfile(ROOT / "runtime/termux-lock.json", notices / "termux-lock.json")
-    (notices / "SOURCES.txt").write_text(
-        "LearnHarness: https://github.com/amosblomqvist/learnharness (AGPL-3.0)\n"
-        "Android port source accompanies the APK.\n"
-        "Termux build recipes and patches: https://github.com/termux/termux-packages\n"
-        "Exact binaries and SHA-256 checksums: termux-lock.json\n"
-        "Node.js: https://nodejs.org/dist/v26.13.0/\n"
-        f"resvg source: https://github.com/yisibl/resvg-js/tree/{RESVG_REV} (MPL-2.0); Cargo.lock accompanies the source.\n"
-        "Canvas source/version: package-lock.json in the source archive.\n"
-    )
+    (notices / "SOURCES.txt").write_text(build_sources_text(node_version))
     # Restore license notices the Next file tracer may omit.
     for package_json in standalone.glob("node_modules/**/package.json"):
         relative = package_json.parent.relative_to(standalone)
