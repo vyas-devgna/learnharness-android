@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { MenuShell } from "@/components/menu-shell";
 import { DeleteSessionDialog } from "@/components/delete-session-dialog";
 import type { ChatDeleteMode } from "@/src/core";
-import { DumbbellIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
+import { BookOpenIcon, DownloadIcon, DumbbellIcon, LayersIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PencilIcon, PlusIcon, SearchIcon, SettingsIcon, Trash2Icon } from "lucide-react";
 import { ActivitySection } from "@/components/activity-dock";
 import { CoverageMenuBlock } from "@/components/extraction-coverage";
 import { LhMark } from "@/components/lh-mark";
@@ -697,18 +697,16 @@ function SessionsSidebar() {
 					</Hint>
 				</div>
 
-				{/* Two doors, STACKED (owner round 8, 2026-10-05 — was a
-				    half/half row): full-width rows read cleaner and give the
-				    labels room; teaching keeps the original draft route,
-				    practice carries its mode. */}
-				<div className="mx-3 mb-2 flex flex-col gap-1.5">
+				{/* Two doors, side-by-side on mobile with crisp icons + 44px targets;
+				    stacked full-width rows on desktop. */}
+				<div className="mx-3 mb-2 grid grid-cols-2 gap-1.5 sm:flex sm:flex-col">
 					<button
 						type="button"
 						data-testid="new-session"
 						onClick={() => void newSession()}
-						className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+						className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-card/50 px-2 py-2 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:min-h-0 sm:justify-start sm:rounded-md sm:border-0 sm:bg-transparent sm:py-1.5"
 					>
-						<PlusIcon className="size-3" />
+						<PlusIcon className="size-4 shrink-0 sm:size-3" />
 						Teaching
 						<span className="sr-only">create a new teaching session</span>
 					</button>
@@ -716,16 +714,16 @@ function SessionsSidebar() {
 						type="button"
 						data-testid="new-session-practice"
 						onClick={() => router.push("/chat/new?mode=practice")}
-						className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+						className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-card/50 px-2 py-2 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:min-h-0 sm:justify-start sm:rounded-md sm:border-0 sm:bg-transparent sm:py-1.5"
 					>
-						<DumbbellIcon className="size-3" />
+						<DumbbellIcon className="size-4 shrink-0 sm:size-3" />
 						Practice
 						<span className="sr-only">create a new practice session</span>
 					</button>
 				</div>
 
 				<div className="mx-3 mb-2 flex items-center gap-2">
-					<span className="text-xs uppercase tracking-widest text-muted-foreground/70">Sessions</span>
+					<span className="hidden text-xs uppercase tracking-widest text-muted-foreground/70 sm:inline">Sessions</span>
 					<Hint label="Search sessions" action="sessions-search" side="bottom">
 					<span className="relative flex-1">
 						<Input
@@ -776,11 +774,11 @@ function SessionsSidebar() {
 									e.currentTarget.blur();
 								}
 							}}
-							placeholder="Search…"
+							placeholder="Search sessions…"
 							aria-label="Search sessions"
-							className="h-6 rounded-sm border-border bg-background pl-6 text-xs placeholder:text-muted-foreground/60"
+							className="h-10 rounded-md border-border bg-background pl-8 text-base placeholder:text-muted-foreground/60 sm:h-6 sm:rounded-sm sm:pl-6 sm:text-xs"
 						/>
-						<SearchIcon className="pointer-events-none absolute left-1.5 top-1/2 size-3 -translate-y-1/2 text-muted-foreground/70" />
+						<SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/70 sm:left-1.5 sm:size-3" />
 					</span>
 					</Hint>
 				</div>
@@ -793,20 +791,26 @@ function SessionsSidebar() {
 				    hatch on the right, mirroring the create-buttons above.
 				    Persisted client-side. */}
 				<div className="mx-3 flex items-center gap-0.5 rounded-md border border-border/60 bg-background p-0.5" data-testid="session-kind-filter">
-					{(["teach", "practice", "all"] as const).map((f) => (
+					{([
+						["teach", "Teaching", BookOpenIcon],
+						["practice", "Practice", DumbbellIcon],
+						["all", "All", LayersIcon],
+					] as const).map(([f, label, Icon]) => (
 						<button
 							key={f}
 							type="button"
 							data-testid={`kind-filter-${f}`}
+							aria-label={`Filter: ${label}`}
 							onClick={() => setFilter(f)}
 							className={cn(
-								"flex-1 rounded-sm px-2 py-1 text-[11px] uppercase tracking-wider transition-colors",
+								"flex min-h-10 flex-1 items-center justify-center gap-1 rounded-sm px-2 py-1 text-[11px] uppercase tracking-wider transition-colors sm:min-h-0",
 								kindFilter === f
 									? "bg-accent text-foreground"
 									: "text-muted-foreground hover:text-foreground",
 							)}
 						>
-							{f === "teach" ? "Teaching" : f === "all" ? "All" : "Practice"}
+							<Icon className="size-3.5 shrink-0 sm:hidden" aria-hidden="true" />
+							<span className="hidden sm:inline">{label}</span>
 						</button>
 					))}
 				</div>
@@ -860,9 +864,9 @@ function SessionsSidebar() {
 								type="button"
 								onClick={() => openSettings()}
 								data-testid="settings-entry"
-								className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+								className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:min-h-0 sm:w-auto sm:gap-1.5 sm:rounded-md sm:px-2 sm:py-1.5"
 							>
-								<SettingsIcon className="size-3" />
+								<SettingsIcon className="size-4 shrink-0 sm:size-3" />
 								Settings
 							</button>
 						</Hint>
@@ -893,8 +897,9 @@ function SessionsSidebar() {
 								setRenamingId(ctxChatId);
 								setCtxChatId(null);
 							}}
-							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
+							className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
 						>
+							<PencilIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 							Rename
 						</button>
 						{/* Export as Markdown (owner, release polish 2026-10-06): the
@@ -915,8 +920,9 @@ function SessionsSidebar() {
 								a.click();
 								a.remove();
 							}}
-							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
+							className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
 						>
+							<DownloadIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 							Export as Markdown…
 						</button>
 						<button
@@ -927,8 +933,9 @@ function SessionsSidebar() {
 								if (target) setDeleting(target);
 								setCtxChatId(null);
 							}}
-							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-muted-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
+							className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-muted-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
 						>
+							<Trash2Icon className="size-3.5 shrink-0 text-muted-foreground/80" aria-hidden="true" />
 							Delete…
 						</button>
 						<div className="my-0.5 border-t border-border/60" aria-hidden="true" />

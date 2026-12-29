@@ -30,6 +30,7 @@ import {
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { BotIcon, KeyboardIcon, KeyRoundIcon, NetworkIcon, PaletteIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
 import {
 	CURRENT_SETTINGS_VERSION,
@@ -58,12 +59,12 @@ import { BackupRestoreSection } from "./backup-restore.tsx";
  *  prose is out; only the keyboard note stays (storage location is a
  *  real question users ask). */
 const SECTIONS = [
-	{ id: "keys", label: "Providers" },
-	{ id: "agent", label: "Agent" },
-	{ id: "appearance", label: "Appearance" },
-	{ id: "graph", label: "Graph" },
-	{ id: "keyboard", label: "Keyboard", hint: "Stored on this device" },
-	{ id: "general", label: "General" },
+	{ id: "keys", label: "Providers", icon: KeyRoundIcon },
+	{ id: "agent", label: "Agent", icon: BotIcon },
+	{ id: "appearance", label: "Appearance", icon: PaletteIcon },
+	{ id: "graph", label: "Graph", icon: NetworkIcon },
+	{ id: "keyboard", label: "Keyboard", hint: "Stored on this device", icon: KeyboardIcon },
+	{ id: "general", label: "General", icon: SlidersHorizontalIcon },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 
@@ -309,22 +310,26 @@ export function SettingsDialogBody({
 					data-testid="settings-nav"
 					className="lh-settings-nav flex w-44 shrink-0 flex-col gap-1 border-r border-border p-2"
 				>
-					{SECTIONS.map((s) => (
+					{SECTIONS.map((s) => {
+						const Icon = s.icon;
+						return (
 						<button
 							key={s.id}
 							type="button"
 							data-testid={`settings-nav-${s.id}`}
 							aria-current={active === s.id}
-							className={`rounded-sm px-3 py-1.5 text-left font-ui text-sm transition-colors ${
+							className={`flex items-center gap-2 rounded-sm px-3 py-1.5 text-left font-ui text-sm transition-colors ${
 								active === s.id
 									? "bg-accent text-foreground"
 									: "text-muted-foreground hover:bg-accent hover:text-foreground"
 							}`}
 							onClick={() => setActive(s.id)}
 						>
-							{s.label}
+							<Icon className="size-4 shrink-0" aria-hidden="true" />
+							<span>{s.label}</span>
 						</button>
-					))}
+						);
+					})}
 				</nav>
 
 				{/* Content column — one section at a time, this scrolls — and

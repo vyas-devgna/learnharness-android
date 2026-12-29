@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { DownloadIcon, GitMergeIcon, LockIcon, ShieldCheckIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react";
 
 interface Summary {
 	sessions: number;
@@ -81,13 +82,20 @@ export function BackupRestoreSection() {
 	return (
 		<div className="min-w-0 space-y-3 border-t border-border px-5 py-4" data-testid="backup-restore">
 			<div className="min-w-0">
-				<h3 className="font-ui text-sm font-medium">Backup and restore</h3>
+				<h3 className="flex items-center gap-2 font-ui text-sm font-medium">
+					<LockIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+					Backup and restore
+				</h3>
 				<p className="mt-1 break-words text-xs text-muted-foreground">
-				Backups encrypt sessions, knowledge, settings and prompt overrides with your password, up to 24 MiB. LearnHarness doesn’t save or recover the password; keep it in a password manager and save the download within five minutes. Saved provider credentials, subscription sign-ins, diagnostics and temporary jobs aren’t included.
+					Encrypts sessions, graph, settings &amp; prompts (up to 24 MiB). Keep the password safe—it cannot be recovered.
 				</p>
+				<details className="mt-1 text-xs text-muted-foreground/80">
+					<summary className="cursor-pointer select-none hover:text-foreground">Details</summary>
+					<p className="mt-1 break-words">Save the download within five minutes. Provider keys, subscription sign-ins, diagnostics and temporary jobs aren’t included.</p>
+				</details>
 			</div>
 			<label className="block min-w-0 space-y-1 text-xs text-muted-foreground" htmlFor="backup-password">
-				<span className="block">Backup password (at least 12 characters)</span>
+				<span className="block">Password (min 12 chars)</span>
 				<input
 					id="backup-password"
 					type="password"
@@ -95,15 +103,16 @@ export function BackupRestoreSection() {
 					maxLength={1024}
 					value={password}
 					onChange={(event) => { setPassword(event.currentTarget.value); setError(""); }}
-					className="min-h-12 w-full max-w-md rounded-sm border border-border bg-background px-3 py-2 text-sm text-foreground"
+					className="min-h-11 w-full max-w-md rounded-sm border border-border bg-background px-3 py-2 text-base text-foreground sm:min-h-12 sm:text-sm"
 					data-testid="backup-password"
 				/>
 			</label>
-			<div className="flex flex-wrap gap-2">
-				<button type="button" className="inline-flex min-h-12 max-w-full items-center rounded-sm border border-border px-4 py-2 text-sm hover:bg-accent disabled:opacity-50" onClick={() => void createBackup()} disabled={busy || password.length < 12} data-testid="backup-create">
-					Create encrypted backup
+			<div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+				<button type="button" className="inline-flex min-h-11 max-w-full items-center justify-center gap-1.5 rounded-sm border border-border px-3 py-2 text-xs hover:bg-accent disabled:opacity-50 sm:min-h-12 sm:px-4 sm:text-sm" onClick={() => void createBackup()} disabled={busy || password.length < 12} data-testid="backup-create">
+					<LockIcon className="size-3.5 shrink-0" aria-hidden="true" />
+					<span>Create<span className="hidden sm:inline"> encrypted backup</span></span>
 				</button>
-				{downloadUrl && <a href={downloadUrl} download="learnharness-backup.lhbackup" className="inline-flex min-h-12 max-w-full items-center rounded-sm border border-border px-4 py-2 text-sm hover:bg-accent" data-testid="backup-export">Save encrypted backup</a>}
+				{downloadUrl && <a href={downloadUrl} download="learnharness-backup.lhbackup" className="inline-flex min-h-11 max-w-full items-center justify-center gap-1.5 rounded-sm border border-border px-3 py-2 text-xs hover:bg-accent sm:min-h-12 sm:px-4 sm:text-sm" data-testid="backup-export"><DownloadIcon className="size-3.5 shrink-0" aria-hidden="true" /><span>Save<span className="hidden sm:inline"> encrypted backup</span></span></a>}
 				<input
 					ref={input}
 					type="file"
@@ -113,14 +122,15 @@ export function BackupRestoreSection() {
 					data-testid="backup-file"
 					onChange={(event) => chooseFile(event.currentTarget.files?.[0] ?? null)}
 				/>
-				<button type="button" className="inline-flex min-h-12 max-w-full items-center rounded-sm border border-border px-4 py-2 text-sm hover:bg-accent disabled:opacity-50" onClick={() => { if (input.current) { input.current.value = ""; input.current.click(); } }} disabled={busy}>
-					Choose backup file
+				<button type="button" className="inline-flex min-h-11 max-w-full items-center justify-center gap-1.5 rounded-sm border border-border px-3 py-2 text-xs hover:bg-accent disabled:opacity-50 sm:min-h-12 sm:px-4 sm:text-sm" onClick={() => { if (input.current) { input.current.value = ""; input.current.click(); } }} disabled={busy}>
+					<UploadIcon className="size-3.5 shrink-0" aria-hidden="true" />
+					<span>Restore<span className="hidden sm:inline"> (choose file)</span></span>
 				</button>
 			</div>
 			{file && (
 				<div className="min-w-0 space-y-2">
 					<p className="break-all text-xs text-muted-foreground">Selected: {file.name}</p>
-					<button type="button" className="inline-flex min-h-12 max-w-full items-center rounded-sm border border-border px-4 py-2 text-sm hover:bg-accent disabled:opacity-50" onClick={() => void transfer("preview")} disabled={busy || password.length < 12} data-testid="backup-check">Check backup</button>
+					<button type="button" className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-sm border border-border px-4 py-2 text-sm hover:bg-accent disabled:opacity-50 sm:min-h-12" onClick={() => void transfer("preview")} disabled={busy || password.length < 12} data-testid="backup-check"><ShieldCheckIcon className="size-3.5 shrink-0" aria-hidden="true" />Check backup</button>
 				</div>
 			)}
 			{summary && (
@@ -129,15 +139,15 @@ export function BackupRestoreSection() {
 						{summary.sessions} sessions · {summary.graphRecords} knowledge records · {summary.promptOverrides} prompt overrides · {summary.includesSettings ? "settings included" : "no settings"}
 					</p>
 					<div className="flex flex-wrap gap-2">
-						<button type="button" className="min-h-12 rounded-sm bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50" onClick={() => void transfer("merge")} disabled={busy} data-testid="backup-merge">Merge, keeping this phone’s records</button>
-						<button type="button" className="min-h-12 rounded-sm border border-border px-4 py-2 text-sm hover:bg-accent disabled:opacity-50" onClick={() => setConfirmReplace(true)} disabled={busy} data-testid="backup-replace">Replace learning data</button>
+						<button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-sm bg-foreground px-3 py-2 text-xs text-background disabled:opacity-50 sm:min-h-12 sm:px-4 sm:text-sm" onClick={() => void transfer("merge")} disabled={busy} data-testid="backup-merge"><GitMergeIcon className="size-3.5 shrink-0" aria-hidden="true" /><span>Merge<span className="hidden sm:inline">, keeping this phone’s records</span></span></button>
+						<button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-border px-3 py-2 text-xs hover:bg-accent disabled:opacity-50 sm:min-h-12 sm:px-4 sm:text-sm" onClick={() => setConfirmReplace(true)} disabled={busy} data-testid="backup-replace"><Trash2Icon className="size-3.5 shrink-0" aria-hidden="true" /><span>Replace<span className="hidden sm:inline"> learning data</span></span></button>
 					</div>
 					{confirmReplace && (
 						<div className="min-w-0 space-y-2 border-t border-border pt-3" role="group" aria-label="Confirm replacing learning data">
 							<p className="break-words text-xs text-muted-foreground">This replaces the sessions, knowledge, settings and prompt overrides currently on this phone. Credentials and temporary jobs remain.</p>
 							<div className="flex flex-wrap gap-2">
-								<button type="button" className="min-h-12 rounded-sm border border-red-500/50 px-4 py-2 text-sm text-red-500 disabled:opacity-50" onClick={() => void transfer("replace")} disabled={busy} data-testid="backup-confirm-replace">Confirm replace</button>
-								<button type="button" className="min-h-12 rounded-sm border border-border px-4 py-2 text-sm" onClick={() => setConfirmReplace(false)} disabled={busy}>Cancel</button>
+								<button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-red-500/50 px-4 py-2 text-sm text-red-500 disabled:opacity-50 sm:min-h-12" onClick={() => void transfer("replace")} disabled={busy} data-testid="backup-confirm-replace"><Trash2Icon className="size-3.5 shrink-0" aria-hidden="true" />Confirm replace</button>
+								<button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-border px-4 py-2 text-sm sm:min-h-12" onClick={() => setConfirmReplace(false)} disabled={busy}><XIcon className="size-3.5 shrink-0" aria-hidden="true" />Cancel</button>
 							</div>
 						</div>
 					)}

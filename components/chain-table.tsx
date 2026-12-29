@@ -349,7 +349,7 @@ export function ChainTableBody({
 						data-testid="sort-name"
 						onClick={() => onSort("name")}
 						aria-sort={sort.col === "name" ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
-						className="flex flex-1 items-center gap-1 text-left transition-colors hover:text-foreground"
+						className="flex min-h-10 flex-1 items-center gap-1 text-left transition-colors hover:text-foreground sm:min-h-0"
 					>
 						Name {dirIcon("name")}
 					</button>
@@ -358,7 +358,7 @@ export function ChainTableBody({
 						data-testid="sort-props"
 						onClick={() => onSort("props")}
 						aria-sort={sort.col === "props" ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
-						className="lh-chain-column-props flex w-14 shrink-0 items-center justify-end gap-1 text-right transition-colors hover:text-foreground"
+						className="lh-chain-column-props flex min-h-10 w-14 shrink-0 items-center justify-end gap-1 text-right transition-colors hover:text-foreground sm:min-h-0"
 					>
 						Props {dirIcon("props")}
 					</button>
@@ -367,7 +367,7 @@ export function ChainTableBody({
 						data-testid="sort-created"
 						onClick={() => onSort("created")}
 						aria-sort={sort.col === "created" ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
-						className="lh-chain-column-created flex w-20 shrink-0 items-center justify-end gap-1 text-right transition-colors hover:text-foreground"
+						className="lh-chain-column-created flex min-h-10 w-20 shrink-0 items-center justify-end gap-1 text-right transition-colors hover:text-foreground sm:min-h-0"
 					>
 						Created {dirIcon("created")}
 					</button>
@@ -580,9 +580,10 @@ export function ChainTableBody({
 							type="button"
 							data-testid="chain-clear"
 							onClick={onClear}
-							className="rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+							className="flex min-h-10 items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:min-h-0"
 						>
-							Clear
+							<XIcon aria-hidden="true" className="size-3.5" />
+							<span className="hidden sm:inline">Clear</span>
 						</button>
 						{selectMode ? (
 							<button
@@ -590,7 +591,7 @@ export function ChainTableBody({
 								data-testid="chain-practice-done"
 								onClick={onSelect}
 								aria-label={`Done picking — ${selection.size} ${selection.size === 1 ? "proposition" : "propositions"} selected`}
-								className="flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/80"
+								className="flex min-h-10 items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/80 sm:min-h-0"
 							>
 								<DumbbellIcon aria-hidden="true" className="size-3.5" />
 								Done
@@ -607,10 +608,10 @@ export function ChainTableBody({
 								data-testid="chain-delete"
 								onClick={onDelete}
 								aria-label="Delete selected sources and folders"
-								className="flex items-center gap-1.5 rounded-full border border-destructive/50 bg-destructive/10 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20"
+								className="flex min-h-10 items-center gap-1.5 rounded-full border border-destructive/50 bg-destructive/10 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20 sm:min-h-0"
 							>
 								<Trash2Icon aria-hidden="true" className="size-3.5" />
-								Delete
+								<span className="hidden sm:inline">Delete</span>
 							</button>
 							</>
 						)}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
-import { UploadIcon } from "lucide-react";
+import { FileTextIcon, FolderOpenIcon, UploadIcon } from "lucide-react";
 import { Hint } from "@/components/ui/hint";
 import { createNotesImportQueue, EMPTY_IMPORT_QUEUE, notesPath } from "./notes-import-queue";
 
@@ -95,7 +95,10 @@ export function NotesImportControl({ importing, onImportFiles }: { importing: bo
 		onImportFiles(event.target.files);
 		event.target.value = "";
 	};
-	const choices = [["Files", filesRef], ["Folder", folderRef]] as const;
+	const choices = [
+		["Files", filesRef, FileTextIcon],
+		["Folder", folderRef, FolderOpenIcon],
+	] as const;
 	return (
 		<div className="relative min-w-0 max-w-full rounded-xl border bg-card/85 px-1 py-[3px] shadow-lg backdrop-blur"
 			onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
@@ -103,15 +106,20 @@ export function NotesImportControl({ importing, onImportFiles }: { importing: bo
 			<input ref={filesRef} type="file" multiple accept=".md,.markdown,.txt,.pdf" className="hidden" onChange={onChange} />
 			<input ref={folderRef} type="file" {...{ webkitdirectory: "" }} className="hidden" onChange={onChange} />
 			<Hint label="Import notes into the graph" side="bottom">
-				<button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" data-testid="import-notes"
-					className="flex min-h-12 min-w-0 max-w-full flex-wrap items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent">
-					<UploadIcon className="size-3 shrink-0" /><span className="min-w-0 break-words">{importing ? "Importing…" : "Import notes…"}</span>
+				<button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" aria-label={importing ? "Importing notes" : "Import notes"} data-testid="import-notes"
+					className="flex h-9 w-9 min-w-0 max-w-full items-center justify-center gap-1.5 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:w-auto sm:px-2.5">
+					<UploadIcon className="size-4 shrink-0 sm:size-3" /><span className="hidden min-w-0 break-words sm:inline">{importing ? "Importing…" : "Import notes…"}</span>
 				</button>
 			</Hint>
 			{open && (
-				<div role="menu" aria-label="Import notes" className="absolute right-0 top-full z-50 mt-1 min-w-32 rounded-lg border bg-card p-1 shadow-lg">
-					{choices.map(([label, input]) => <button key={label} type="button" role="menuitem" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-accent"
-						onClick={() => { setOpen(false); input.current?.click(); }}>{label}</button>)}
+				<div role="menu" aria-label="Import notes" className="absolute right-0 top-full z-50 mt-1 min-w-36 rounded-lg border bg-card p-1 shadow-lg">
+					{choices.map(([label, input, Icon]) => (
+						<button key={label} type="button" role="menuitem" className="flex min-h-10 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent sm:min-h-0"
+							onClick={() => { setOpen(false); input.current?.click(); }}>
+							<Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+							{label}
+						</button>
+					))}
 				</div>
 			)}
 		</div>

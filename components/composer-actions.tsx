@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { DumbbellIcon } from "lucide-react";
+import { DumbbellIcon, XIcon } from "lucide-react";
 
 /** Home and the draft share one wrapping action row. Picker controls lead;
  * setup is centered only when it is the sole action. */
@@ -32,7 +32,7 @@ export function NodePickerControl({ count, onOpen, onClear }: {
 				data-testid="practice-props-chip"
 				onClick={onOpen}
 				className={
-					"flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 font-ui text-xs transition-colors " +
+					"flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 font-ui text-xs transition-colors sm:min-h-0 " +
 					(count > 0
 						? "border-border bg-card text-foreground hover:bg-accent"
 						: "border-dashed border-border/80 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground")
@@ -45,10 +45,12 @@ export function NodePickerControl({ count, onOpen, onClear }: {
 				<button
 					type="button"
 					data-testid="practice-props-clear"
+					aria-label="Clear selected nodes"
 					onClick={onClear}
-					className="cursor-pointer rounded-full px-2 py-1 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					className="flex min-h-10 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:min-h-0 sm:px-2"
 				>
-					Clear
+					<XIcon aria-hidden="true" className="size-3.5" />
+					<span className="hidden sm:inline">Clear</span>
 				</button>
 			)}
 		</div>
