@@ -83,7 +83,7 @@
 @media (pointer: coarse), (max-width: 639px) {
 	/* 16px stops the focus zoom; fields are a full fingertip tall. */
 	input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select { font-size: 16px; }
-	input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), select { min-height: 44px; }
+	input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [aria-label="Search nodes"]), select { min-height: 44px; }
 	/* The confidence slider is excluded: its painted rail is aligned to the native height. */
 	input[type="range"]:not([data-testid="confidence-slider"]) { min-height: 44px; }
 	input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
@@ -121,7 +121,11 @@
 		z-index: 60; background: var(--card);
 	}
 	/* Wide display formulas scroll inside their container instead of the page. */
-	.katex-display { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
+	.katex-display { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+	.katex-display > .katex { white-space: nowrap; }
+	/* Keep touch-visible table copy button clear of the top-right column header. */
+	[data-testid="md-table"] { padding-top: 28px; }
+	[data-testid="md-copy"] { background: color-mix(in oklab, var(--card) 90%, transparent); border: 1px solid color-mix(in oklab, var(--border) 60%, transparent); }
 	/* Statements get the row: the empty column spacers and per-chain dates yield. */
 	.lh-chain-row[data-testid^="prop-row-"] > :is(.lh-chain-column-props, .lh-chain-column-created),
 	.lh-chain-row[data-testid^="chain-row-"] > .lh-chain-column-created { display: none; }
@@ -342,6 +346,7 @@ body {
 	font-family: var(--font-prose);
 	font-size: var(--lh-prose-size);
 	line-height: var(--lh-prose-leading);
+	overflow-wrap: anywhere;
 }
 
 /* Session-name weight (owner, fix wave round 3): with the serif toggle

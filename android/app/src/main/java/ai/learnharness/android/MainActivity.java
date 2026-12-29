@@ -37,12 +37,21 @@ public class MainActivity extends Activity {
         pruneStagedExports();
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(20, 20, 20));
+        if (Build.VERSION.SDK_INT < 35) {
+            getWindow().setStatusBarColor(Color.rgb(20, 20, 20));
+            getWindow().setNavigationBarColor(Color.rgb(20, 20, 20));
+        }
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return WindowInsets.CONSUMED;
         });
         setContentView(root);
+        WindowInsetsController insetsController = getWindow().getInsetsController();
+        if (insetsController != null) {
+            int lightFlags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            insetsController.setSystemBarsAppearance(0, lightFlags);
+        }
         status = new TextView(this);
         status.setText("Starting LearnHarness…\n\nThe first launch unpacks the app on your phone.");
         status.setTextColor(Color.rgb(230, 230, 230));

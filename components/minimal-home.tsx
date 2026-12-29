@@ -167,7 +167,7 @@ export function MinimalHome({
 								onClick={() => setChainsOpen(true)}
 								aria-label="Chains"
 								data-testid="open-chain-table"
-								className="flex h-9 w-9 items-center justify-center gap-1.5 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:w-auto sm:px-2.5"
+								className="flex h-9 w-9 items-center justify-center gap-1.5 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:w-auto sm:px-2.5 [@media(pointer:coarse)]:h-9"
 							>
 								<ListTreeIcon className="size-4 shrink-0 sm:size-3" />
 								<span className="hidden sm:inline">Chains</span>

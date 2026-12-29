@@ -66,7 +66,7 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NotesImportControl, NotesImportErrors, NotesImportNotices, useNotesImport } from "@/components/notes-import.tsx";
 import Link from "next/link";
-import { FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
+import { FileTextIcon, ListTreeIcon, Loader2Icon, MaximizeIcon, MinusIcon, PlusIcon, SearchIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
 import { incrementalLayout, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
 import { planCostLabel } from "@/components/usage-format";
 import { GraphCanvasRenderer, type GraphRenderSettings } from "./graph-canvas.ts";
@@ -473,7 +473,7 @@ function GraphSettingsControl({
 				aria-label="Graph display settings"
 				aria-expanded={open}
 				onClick={() => setOpen((o) => !o)}
-				className={`flex size-11 items-center justify-center rounded-xl border bg-card/85 shadow-lg backdrop-blur transition-colors hover:bg-accent sm:size-9 ${
+				className={`flex size-11 items-center justify-center rounded-xl border bg-card/85 shadow-lg backdrop-blur transition-colors hover:bg-accent sm:size-9 [@media(pointer:coarse)]:size-11 ${
 					open ? "text-foreground" : "text-muted-foreground hover:text-foreground"
 				}`}
 			>
@@ -868,7 +868,7 @@ export function GraphChromeRow({
 	return (
 		<>
 			{!isEmpty && (
-				<div className="graph-chrome-fade-in w-36 min-w-0 shrink max-sm:basis-24 max-sm:grow rounded-xl border bg-card/85 px-1 py-[3px] shadow-lg backdrop-blur sm:w-36 lg:w-56">
+				<div className="graph-chrome-fade-in w-36 min-w-0 shrink max-sm:basis-24 max-sm:grow rounded-xl border bg-card/85 px-1 py-[3px] shadow-lg backdrop-blur sm:w-48 lg:w-56">
 					<Hint
 						// ⌘F focuses node search (surface-scoped registry action).
 						label="Search nodes"
@@ -884,7 +884,7 @@ export function GraphChromeRow({
 							placeholder="Search nodes…"
 							aria-label="Search nodes"
 							spellCheck={false}
-							className="h-9 w-full rounded-lg border bg-background pl-8 text-xs outline-none max-sm:pl-7 max-sm:placeholder:text-sm max-[359px]:placeholder:opacity-0 placeholder:text-muted-foreground focus:border-ring sm:h-7"
+							className="h-9 w-full rounded-lg border bg-background pl-8 pr-2 text-xs outline-none max-sm:pl-7 max-sm:placeholder:text-sm max-[359px]:placeholder:opacity-0 placeholder:text-muted-foreground focus:border-ring sm:h-7 [@media(pointer:coarse)]:h-9"
 						/>
 					</div>
 					</Hint>
@@ -902,7 +902,7 @@ export function GraphChromeRow({
 							onClick={onOpenChains}
 							aria-label="Chains"
 							data-testid="open-chain-table"
-							className="flex h-9 w-9 items-center justify-center gap-1.5 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:w-auto sm:px-2.5"
+							className="flex h-9 w-9 items-center justify-center gap-1.5 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:w-auto sm:px-2.5 [@media(pointer:coarse)]:h-9"
 						>
 							<ListTreeIcon className="size-4 shrink-0 sm:size-3" />
 							<span className="hidden sm:inline">Chains</span>
@@ -1596,6 +1596,42 @@ export function GraphView({
 			    the way the old bottom-left stack did; the whole top-right
 			    cluster is one column, right-aligned. */}
 			{costs && costs.runs.length > 0 && <GraphCostControl costs={costs} />}
+			{!isEmpty && (
+				<div
+					data-testid="graph-zoom-controls"
+					role="group"
+					aria-label="Graph zoom controls"
+					className="graph-chrome-fade-in flex flex-col gap-1 rounded-xl border bg-card/85 p-1 shadow-lg backdrop-blur"
+				>
+					<button
+						type="button"
+						aria-label="Zoom in graph"
+						data-testid="graph-zoom-in"
+						onClick={() => rendererRef.current?.zoomBy(1.3)}
+						className="flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8"
+					>
+						<PlusIcon className="size-4 sm:size-3.5" aria-hidden="true" />
+					</button>
+					<button
+						type="button"
+						aria-label="Fit graph to screen"
+						data-testid="graph-zoom-fit"
+						onClick={() => rendererRef.current?.fit()}
+						className="flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8"
+					>
+						<MaximizeIcon className="size-4 sm:size-3.5" aria-hidden="true" />
+					</button>
+					<button
+						type="button"
+						aria-label="Zoom out graph"
+						data-testid="graph-zoom-out"
+						onClick={() => rendererRef.current?.zoomBy(1 / 1.3)}
+						className="flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8"
+					>
+						<MinusIcon className="size-4 sm:size-3.5" aria-hidden="true" />
+					</button>
+				</div>
+			)}
 			{pipelineRuns.map((run) => (
 				<div
 					key={run.id}

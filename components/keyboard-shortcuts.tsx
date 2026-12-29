@@ -162,6 +162,9 @@ function CheatSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 	return (
 		<div
 			data-testid="cheat-sheet"
+			role="dialog"
+			aria-modal="true"
+			aria-label="Keyboard shortcuts"
 			className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
 			{...backdropDismiss}
 		>
@@ -169,9 +172,20 @@ function CheatSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 				className="max-h-[80vh] w-full max-w-[36rem] overflow-y-auto rounded-xl border bg-card p-5 shadow-2xl"
 				onClick={(e) => e.stopPropagation()}
 			>
-				<div className="mb-4 flex items-baseline justify-between">
+				<div className="mb-4 flex items-center justify-between gap-2">
 					<span className="text-sm font-medium text-card-foreground">Keyboard shortcuts</span>
-					<span className="text-xs text-muted-foreground">Esc to close</span>
+					<div className="flex items-center gap-2">
+						<span className="hidden text-xs text-muted-foreground sm:inline">Esc to close</span>
+						<button
+							type="button"
+							aria-label="Close shortcuts"
+							data-testid="cheat-sheet-close"
+							onClick={onClose}
+							className="flex size-10 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-7"
+						>
+							✕
+						</button>
+					</div>
 				</div>
 				{scopes.map((scope) => {
 					const actions = KEYBOARD_ACTIONS.filter((a) => a.scope === scope);

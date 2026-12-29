@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { MaximizeIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fitGraphView, fitZoomFor, zoomedGraphView, type Viewport } from "@/components/pan-zoom";
+import { fitGraphView, fitZoomFor, pinchGesture, zoomedGraphView, type PinchPoint, type Viewport } from "@/components/pan-zoom";
 import { renderMermaid } from "@/components/mermaid-render";
 import { MermaidError } from "@/components/mermaid-error";
 import { Hint } from "@/components/ui/hint";
@@ -173,16 +173,41 @@ export function MermaidOverlay({
 	}, [fitZoom, box, size]);
 
 	const dragRef = useRef<{ px: number; py: number; x: number; y: number; moved: boolean } | null>(null);
+	const pointersRef = useRef<Map<number, PinchPoint>>(new Map());
+	const pinchRef = useRef<[PinchPoint, PinchPoint] | null>(null);
 	const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-		if (e.button !== 0) return;
+		if (e.button !== 0 && e.pointerType === "mouse") return;
 		if ((e.target as HTMLElement).closest("button")) return;
+		const rect = e.currentTarget.getBoundingClientRect();
+		pointersRef.current.set(e.pointerId, { x: e.clientX - rect.left, y: e.clientY - rect.top });
+		e.currentTarget.setPointerCapture(e.pointerId);
+		if (pointersRef.current.size === 2) {
+			const [a, b] = Array.from(pointersRef.current.values());
+			pinchRef.current = [a!, b!];
+			dragRef.current = null;
+			setPanning(true);
+			return;
+		}
 		if (atFloor) return;
 		dragRef.current = { px: e.clientX, py: e.clientY, x: view.x, y: view.y, moved: false };
 		setPanning(true);
 		e.currentTarget.classList.add("cursor-grabbing");
-		e.currentTarget.setPointerCapture(e.pointerId);
 	};
 	const moveDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+		if (pointersRef.current.has(e.pointerId)) {
+			const rect = e.currentTarget.getBoundingClientRect();
+			pointersRef.current.set(e.pointerId, { x: e.clientX - rect.left, y: e.clientY - rect.top });
+		}
+		if (pointersRef.current.size === 2 && pinchRef.current) {
+			const [nextA, nextB] = Array.from(pointersRef.current.values());
+			const g = pinchGesture(pinchRef.current[0], pinchRef.current[1], nextA!, nextB!);
+			pinchRef.current = [nextA!, nextB!];
+			if (g) {
+				userAdjustedRef.current = true;
+				setView((v) => zoomedGraphView(v, g.factor, fitZoom, g.focus, box, size));
+			}
+			return;
+		}
 		const d = dragRef.current;
 		if (!d) return;
 		d.moved = true;
@@ -191,12 +216,14 @@ export function MermaidOverlay({
 		);
 	};
 	const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+		pointersRef.current.delete(e.pointerId);
+		if (pointersRef.current.size < 2) pinchRef.current = null;
 		const d = dragRef.current;
 		if (d) {
 			dragRef.current = null;
 			if (d.moved) userAdjustedRef.current = true;
 		}
-		setPanning(false);
+		if (pointersRef.current.size === 0) setPanning(false);
 		e.currentTarget.classList.remove("cursor-grabbing");
 	};
 	const stepZoom = (factor: number) => {

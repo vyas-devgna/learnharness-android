@@ -53,3 +53,27 @@ export function zoomedGraphView(
 	const k = zoom / view.zoom;
 	return { zoom, x: focus.x - (focus.x - view.x) * k, y: focus.y - (focus.y - view.y) * k };
 }
+
+/** A two-finger point in viewport coordinates. */
+export interface PinchPoint {
+	x: number;
+	y: number;
+}
+
+/** Compute scale factor + midpoint focus from two consecutive two-finger
+ *  pinch samples. Returns null when either separation is degenerate (<4px)
+ *  so accidental overlapping touches never spike the zoom. Pure. */
+export function pinchGesture(
+	prevA: PinchPoint,
+	prevB: PinchPoint,
+	nextA: PinchPoint,
+	nextB: PinchPoint,
+): { factor: number; focus: PinchPoint } | null {
+	const prevDist = Math.hypot(prevB.x - prevA.x, prevB.y - prevA.y);
+	const nextDist = Math.hypot(nextB.x - nextA.x, nextB.y - nextA.y);
+	if (prevDist < 4 || nextDist < 4) return null;
+	return {
+		factor: nextDist / prevDist,
+		focus: { x: (nextA.x + nextB.x) / 2, y: (nextA.y + nextB.y) / 2 },
+	};
+}

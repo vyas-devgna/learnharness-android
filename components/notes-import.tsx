@@ -107,7 +107,7 @@ export function NotesImportControl({ importing, onImportFiles }: { importing: bo
 			<input ref={folderRef} type="file" {...{ webkitdirectory: "" }} className="hidden" onChange={onChange} />
 			<Hint label="Import notes into the graph" side="bottom">
 				<button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" aria-label={importing ? "Importing notes" : "Import notes"} data-testid="import-notes"
-					className="flex h-9 w-9 min-w-0 max-w-full items-center justify-center gap-1.5 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:w-auto sm:px-2.5">
+					className="flex h-9 w-9 min-w-0 max-w-full items-center justify-center gap-1.5 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:w-auto sm:px-2.5 [@media(pointer:coarse)]:h-9">
 					<UploadIcon className="size-4 shrink-0 sm:size-3" /><span className="hidden min-w-0 break-words sm:inline">{importing ? "Importing…" : "Import notes…"}</span>
 				</button>
 			</Hint>

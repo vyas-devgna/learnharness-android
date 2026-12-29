@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { FIT_ZOOM_MAX, ZOOM_MAX, fitGraphView, fitZoomFor, zoomedGraphView } from "../components/pan-zoom.ts";
+import { FIT_ZOOM_MAX, ZOOM_MAX, fitGraphView, fitZoomFor, pinchGesture, zoomedGraphView } from "../components/pan-zoom.ts";
 
 describe("fitZoomFor", () => {
 	it("binds on the axis that runs out of room (wide box → width)", () => {
@@ -68,5 +68,22 @@ describe("zoomedGraphView", () => {
 		const view = { x: -37, y: 12, zoom: 1 };
 		const out = zoomedGraphView(view, 1, floor, { x: 0, y: 0 }, box, viewport);
 		assert.equal(out, view);
+	});
+});
+
+describe("pinchGesture", () => {
+	it("computes scale factor and midpoint for a pinch-out gesture", () => {
+		const out = pinchGesture({ x: 100, y: 100 }, { x: 200, y: 100 }, { x: 50, y: 100 }, { x: 250, y: 100 });
+		assert.deepEqual(out, { factor: 2, focus: { x: 150, y: 100 } });
+	});
+
+	it("returns half factor for a pinch-in gesture", () => {
+		const out = pinchGesture({ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 50, y: 0 }, { x: 150, y: 0 });
+		assert.deepEqual(out, { factor: 0.5, focus: { x: 100, y: 0 } });
+	});
+
+	it("ignores degenerate overlapping touches (<4px)", () => {
+		assert.equal(pinchGesture({ x: 10, y: 10 }, { x: 11, y: 10 }, { x: 10, y: 10 }, { x: 50, y: 10 }), null);
+		assert.equal(pinchGesture({ x: 10, y: 10 }, { x: 50, y: 10 }, { x: 10, y: 10 }, { x: 11, y: 10 }), null);
 	});
 });

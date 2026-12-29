@@ -883,6 +883,19 @@ export class GraphCanvasRenderer {
 		);
 	}
 
+	/** Zoom around the canvas center — accessible button alternative to pinch/wheel. */
+	zoomBy(factor: number): void {
+		const w = this.canvas.clientWidth;
+		const h = this.canvas.clientHeight;
+		if (w < 10 || h < 10 || !Number.isFinite(factor) || factor <= 0) return;
+		const nextK = Math.max(0.02, Math.min(40, this.transform.k * factor));
+		const k = nextK / this.transform.k;
+		const cx = w / 2;
+		const cy = h / 2;
+		const next = zoomIdentity.translate(cx - (cx - this.transform.x) * k, cy - (cy - this.transform.y) * k).scale(nextK);
+		select(this.canvas).call(this.zoomBehavior.transform, next);
+	}
+
 	/** Refresh the label-gate's "1×" reference from the current bbox +
 	 *  viewport. kFit feeds ONLY zoomRatioOf now (the 2026-09-15 pivot
 	 *  removed it from geometry) — so this never touches geoVersion. */
