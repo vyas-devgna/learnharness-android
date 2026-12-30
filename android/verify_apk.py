@@ -7,6 +7,7 @@ import os
 from pathlib import PurePosixPath
 import re
 import struct
+import subprocess
 import zipfile
 
 PAGE_SIZE = 16 * 1024
@@ -43,7 +44,9 @@ def verify_runtime(server_zip: bytes, runtime_id: bytes) -> None:
                 raise ValueError(f"unsafe server path: {entry.filename}")
             if path.parts and path.parts[0] in {"data", "profile"}:
                 raise ValueError("profile data must never be packaged")
-            if path.name in {"auth.json", "credentials.json"} or path.name.startswith(".env"):
+            if path.name in {"auth.json", "credentials.json"} or path.name.startswith(
+                (".env", "chatgpt-credentials.json", "github-copilot-credentials.json", "xai-credentials.json")
+            ):
                 raise ValueError(f"private file must never be packaged: {entry.filename}")
             with archive.open(entry) as file:
                 is_elf = file.read(4) == b"\x7fELF"
@@ -51,7 +54,14 @@ def verify_runtime(server_zip: bytes, runtime_id: bytes) -> None:
                 raise ValueError(f"native code belongs in lib/arm64-v8a: {entry.filename}")
 
 
-def verify_apk(apk_path: str, application_id: str) -> int:
+def launcher_entry_from_badging(output: str) -> str:
+    match = re.search(r"^application:.*?\bicon='(res/[^']+)'", output, re.MULTILINE)
+    if not match:
+        raise ValueError("APK has no compiled launcher icon")
+    return match.group(1)
+
+
+def verify_apk(apk_path: str, application_id: str, launcher_entry: str | None = None) -> int:
     with zipfile.ZipFile(apk_path) as apk:
         bad = apk.testzip()
         if bad:
@@ -59,7 +69,10 @@ def verify_apk(apk_path: str, application_id: str) -> int:
         names = set(apk.namelist())
         required = {"assets/server.zip", "assets/runtime-id.txt"}
         missing = required - names
-        if not any(name.startswith("res/drawable-nodpi") and name.endswith("/app_icon.png") for name in names):
+        if launcher_entry is not None:
+            if launcher_entry not in names:
+                missing.add(launcher_entry)
+        elif not any(name.startswith("res/drawable-nodpi") and name.endswith("/app_icon.png") for name in names):
             missing.add("res/drawable-nodpi*/app_icon.png")
         if missing:
             raise ValueError(f"missing APK entries: {', '.join(sorted(missing))}")
@@ -78,8 +91,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("apk")
     parser.add_argument("--application-id", required=True)
+    parser.add_argument("--aapt2", help="Resolve the launcher icon via the resource table (required for optimized release APKs)")
     args = parser.parse_args()
-    size = verify_apk(args.apk, args.application_id)
+    launcher_entry = None
+    if args.aapt2:
+        badging = subprocess.check_output([args.aapt2, "dump", "badging", args.apk], text=True, encoding="utf-8")
+        launcher_entry = launcher_entry_from_badging(badging)
+    size = verify_apk(args.apk, args.application_id, launcher_entry)
     print(f"Verified APK; native ELF alignment and private-data checks passed ({size / 1024 / 1024:.1f} MiB).")
 
 

@@ -133,6 +133,7 @@ jobs:
           printf '%s' "$LH_KEYSTORE" | base64 --decode > "$keystore"
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           zipalign="$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          aapt2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
           analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           expected="$(tr -d '[:space:]' < android/release-cert.sha256)"
           mkdir signed
@@ -149,7 +150,9 @@ jobs:
             "$signer" sign --ks "$keystore" --ks-key-alias learnharness --ks-pass env:LH_KEYSTORE_PASSWORD --v4-signing-enabled false --out "$output" "$aligned"
             certificate="$("$signer" verify --print-certs "$output" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
             test "$certificate" = "$expected"
-            python3 android/verify_apk.py --application-id "$ANDROID_APPLICATION_ID" "$output"
+            "$zipalign" -c -P 16 4 "$output"
+            python3 android/verify_apk.py --application-id "$ANDROID_APPLICATION_ID" --aapt2 "$aapt2" "$output"
+            printf 'Verified %s version %s, certificate %s\n' "$abi" "$version" "$certificate"
           done
           (cd signed && sha256sum ./*.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v7

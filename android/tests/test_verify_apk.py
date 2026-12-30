@@ -4,7 +4,7 @@ import struct
 import unittest
 import zipfile
 
-from android.verify_apk import load_alignments, verify_runtime
+from android.verify_apk import launcher_entry_from_badging, load_alignments, verify_runtime
 
 
 def elf(machine=183, alignment=16384):
@@ -16,6 +16,14 @@ def elf(machine=183, alignment=16384):
 
 
 class VerifyApkTests(unittest.TestCase):
+    def test_resolves_optimized_launcher_resource(self):
+        self.assertEqual(
+            launcher_entry_from_badging("application-label:'LearnHarness'\napplication: label='LearnHarness' icon='res/8D.xml'\n"),
+            "res/8D.xml",
+        )
+        with self.assertRaisesRegex(ValueError, "launcher icon"):
+            launcher_entry_from_badging("application: label='LearnHarness' icon=''")
+
     def test_accepts_aarch64_load_aligned_for_16kb_pages(self):
         self.assertEqual(load_alignments(elf()), [16384])
 
@@ -38,6 +46,9 @@ class VerifyApkTests(unittest.TestCase):
             verify_runtime(package("data/chats/chat.json"), hashlib.sha256(package("data/chats/chat.json")).hexdigest().encode())
         with self.assertRaisesRegex(ValueError, "private file"):
             verify_runtime(package("node_modules/example/auth.json"), hashlib.sha256(package("node_modules/example/auth.json")).hexdigest().encode())
+        credentials = package("node_modules/example/chatgpt-credentials.json")
+        with self.assertRaisesRegex(ValueError, "private file"):
+            verify_runtime(credentials, hashlib.sha256(credentials).hexdigest().encode())
         library = package("node_modules/example/core/credentials.mjs")
         verify_runtime(library, hashlib.sha256(library).hexdigest().encode())
 

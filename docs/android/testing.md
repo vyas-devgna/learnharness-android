@@ -27,6 +27,8 @@ python3 -m unittest android.tests.test_verify_apk android.tests.test_prepare
 
 Repeat the inspection for the universal variant. Android CI checks application ID with `apkanalyzer`; the Python verifier checks the ZIP, runtime checksum, private-data exclusion, ARM64 ELF headers and load alignment. Check the exact SHA and release assets in the relevant [CI run](https://github.com/vyas-devgna/learnharness-android/actions/workflows/ci.yml).
 
+For a signed release APK, add `--aapt2 /path/to/android/build-tools/36.0.0/aapt2` to the Python command. AAPT2 resolves the launcher icon from the compiled resource table because release packaging shortens resource paths.
+
 ## Browser and hardware evidence
 
 Use synthetic data when testing the web UI. [The mobile QA record](../mobile-ux.md) documents the earlier portrait, landscape, short-window and keyboard simulation results for `android.4`. Build and check this revision separately.
