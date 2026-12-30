@@ -235,6 +235,14 @@ def build_resvg():
     return binary
 
 
+def omit_android_build_file(relative: Path) -> bool:
+    return (
+        relative.parts[:2] == ("docs", "assets")
+        or relative.as_posix() in {"build/icon.icns", "package-lock.json"}
+        or relative.name.endswith((".js.map", ".mjs.map", ".cjs.map", ".css.map"))
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -337,6 +345,10 @@ def main():
         if file.is_symlink():
             if not file.resolve().is_relative_to(standalone) or not file.exists():
                 raise RuntimeError(f"Invalid standalone symlink: {file}")
+            if omit_android_build_file(file.relative_to(standalone)):
+                continue
+            if omit_android_build_file(file.resolve().relative_to(standalone)):
+                raise RuntimeError(f"Runtime symlink points to an omitted build file: {file}")
             links[str(file.relative_to(standalone))] = str(file.readlink())
     (standalone / "android-symlinks.json").write_text(json.dumps(links))
     shutil.copyfile(prefix / "etc/tls/cert.pem", standalone / "cert.pem")
@@ -366,9 +378,14 @@ def main():
                 raise RuntimeError("Run node scripts/build-server.mjs to remove Android build artifacts")
             if relative.parts[0] == "data" or (len(relative.parts) == 1 and (file.name == "auth.json" or "credentials.json" in file.name or file.name.startswith(".env"))):
                 raise RuntimeError(f"Refusing private data in APK: {relative}")
-            # Build-host ELF bindings must never execute on the phone.
-            if file.suffix == ".node" or re.search(r"\.so(?:\.\d+)*$", file.name) or file.read_bytes()[:4] == b"\x7fELF":
+            if omit_android_build_file(relative):
                 continue
+            # Build-host ELF bindings must never execute on the phone.
+            if file.suffix == ".node" or re.search(r"\.so(?:\.\d+)*$", file.name):
+                continue
+            with file.open("rb") as stream:
+                if stream.read(4) == b"\x7fELF":
+                    continue
             archive.write(file, relative)
     (ASSETS / "runtime-id.txt").write_text(hashlib.sha256(output.read_bytes()).hexdigest() + "\n")
     print(f"Android server: {output.stat().st_size // 1024 // 1024} MiB; {len(list(NATIVE.iterdir()))} native files")

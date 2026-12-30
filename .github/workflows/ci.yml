@@ -15,6 +15,7 @@ concurrency:
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
+  ANDROID_APPLICATION_ID: io.github.vyasdevgna.learnharness
 
 jobs:
   quality:
@@ -31,6 +32,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run lint
+      - run: node scripts/check-doc-links.mjs
 
   android:
     name: Android debug APK
@@ -60,14 +62,16 @@ jobs:
           "$HOME/.cargo/bin/rustup" toolchain install 1.99.1 --profile minimal --target aarch64-linux-android
       - run: python3 android/prepare.py
       - run: android/gradlew -p android testDebugUnitTest assembleDebug lintDebug
+      - if: github.repository == 'vyas-devgna/learnharness-android' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: android/gradlew -p android assembleRelease lintRelease
       - name: Verify package identity and native payload
         run: |
           out=android/app/build/outputs/apk/debug
           apks=("$out/app-arm64-v8a-debug.apk" "$out/app-universal-debug.apk")
           for apk in "${apks[@]}"; do
             test -f "$apk"
-            test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" = "ai.learnharness.android"
-            python3 android/verify_apk.py --application-id ai.learnharness.android "$apk"
+            test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" = "$ANDROID_APPLICATION_ID"
+            python3 android/verify_apk.py --application-id "$ANDROID_APPLICATION_ID" "$apk"
           done
           (cd "$out" && sha256sum app-arm64-v8a-debug.apk app-universal-debug.apk > SHA256SUMS.txt)
           cat "$out/SHA256SUMS.txt"
@@ -80,6 +84,78 @@ jobs:
             android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
             android/app/build/outputs/apk/debug/app-universal-debug.apk
             android/app/build/outputs/apk/debug/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload unsigned release candidates
+        if: github.repository == 'vyas-devgna/learnharness-android' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: learnharness-unsigned-apks
+          path: android/app/build/outputs/apk/release/*-unsigned.apk
+          if-no-files-found: error
+          retention-days: 2
+
+  android-sign:
+    name: Android release signing
+    if: github.repository == 'vyas-devgna/learnharness-android' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [android, quality, standalone]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: android-release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            android/release-cert.sha256
+            android/verify_apk.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/download-artifact@v8
+        with:
+          name: learnharness-unsigned-apks
+          path: unsigned
+      - name: Sign and verify both APKs
+        env:
+          LH_KEYSTORE: ${{ secrets.LH_ANDROID_KEYSTORE }}
+          LH_KEYSTORE_PASSWORD: ${{ secrets.LH_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$LH_KEYSTORE"
+          test -n "$LH_KEYSTORE_PASSWORD"
+          export LH_KEYSTORE_PASSWORD="$(printf '%s' "$LH_KEYSTORE_PASSWORD" | tr -d '\r\n')"
+          umask 077
+          keystore="$(mktemp)"
+          trap 'rm -f -- "$keystore"' EXIT
+          printf '%s' "$LH_KEYSTORE" | base64 --decode > "$keystore"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          zipalign="$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          expected="$(tr -d '[:space:]' < android/release-cert.sha256)"
+          mkdir signed
+          for abi in arm64-v8a universal; do
+            apk="unsigned/app-$abi-release-unsigned.apk"
+            test "$("$analyzer" manifest application-id "$apk")" = "$ANDROID_APPLICATION_ID"
+            test "$("$analyzer" manifest debuggable "$apk")" = false
+            version="$("$analyzer" manifest version-name "$apk")"
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-android\.[0-9]+-rc\.[0-9]+$ ]]
+            test "$("$analyzer" manifest version-code "$apk")" = "$(cut -d. -f4 <<< "${version%%-rc.*}")"
+            aligned="$RUNNER_TEMP/learnharness-$abi-aligned.apk"
+            output="signed/learnharness-$version-$abi.apk"
+            "$zipalign" -P 16 -f 4 "$apk" "$aligned"
+            "$signer" sign --ks "$keystore" --ks-key-alias learnharness --ks-pass env:LH_KEYSTORE_PASSWORD --v4-signing-enabled false --out "$output" "$aligned"
+            certificate="$("$signer" verify --print-certs "$output" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+            test "$certificate" = "$expected"
+            python3 android/verify_apk.py --application-id "$ANDROID_APPLICATION_ID" "$output"
+          done
+          (cd signed && sha256sum ./*.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: learnharness-signed-apks
+          path: signed
           if-no-files-found: error
           retention-days: 14
 
@@ -118,3 +194,9 @@ jobs:
       - run: node scripts/smoke-provider-runtime.mjs
       - run: node scripts/build-server.mjs
       - run: node scripts/smoke-server.mjs --electron
+      - name: Check mobile browser layouts and first-load budgets
+        if: matrix.platform == 'linux-x64'
+        run: |
+          export LH_TEST_CHROME="$(command -v google-chrome || command -v chromium)"
+          node scripts/smoke-android-web.mjs
+          LH_BENCH_REPETITIONS=1 node scripts/measure-android-web.mjs --check

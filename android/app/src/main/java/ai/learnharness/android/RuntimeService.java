@@ -17,6 +17,8 @@ public class RuntimeService extends Service {
     static volatile boolean ready;
     private static volatile boolean activityVisible;
     private static volatile RuntimeService instance;
+    // Accessed on the main thread. The foreground activity owns the listener.
+    static Runnable stateListener;
     private Process process;
     private AndroidDemoRunner demos;
     private volatile boolean stopping;
@@ -24,6 +26,13 @@ public class RuntimeService extends Service {
     private final Runnable idleCheck = this::checkIdleAndStop;
     private static final long IDLE_GRACE_MS = 10 * 60 * 1000L;
     private static final long ACTIVE_RECHECK_MS = 60 * 1000L;
+    private static final int PORT = 43872;
+
+    private void publishState() {
+        idleHandler.post(() -> {
+            if (stateListener != null) stateListener.run();
+        });
+    }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -96,9 +105,8 @@ public class RuntimeService extends Service {
             for (byte value : random) hex.append(String.format("%02x", value & 255));
             token = hex.toString();
             String demoSocket = "lh-demo-" + token;
-            demos = new AndroidDemoRunner(this, demoSocket);
-            int port = 43871; // Keep WebView localStorage at the same origin across restarts.
-            origin = "http://127.0.0.1:" + port;
+            // Use a distinct origin so the legacy app can be installed during migration.
+            origin = "http://127.0.0.1:" + PORT;
             String nativeDir = getApplicationInfo().nativeLibraryDir;
             ProcessBuilder builder = new ProcessBuilder(nativeDir + "/libnode.so", "--max-old-space-size=768", new File(server, "entry.cjs").getPath());
             builder.directory(server);
@@ -106,9 +114,10 @@ public class RuntimeService extends Service {
             env.put("LD_LIBRARY_PATH", nativeDir);
             env.put("LH_NATIVE_DIR", nativeDir);
             env.put("LH_ANDROID_TOKEN", token);
+            env.put("LH_ANDROID_VERSION", BuildConfig.VERSION_NAME);
             env.put("LH_ANDROID_DEMO_SOCKET", demoSocket);
             env.put("HOSTNAME", "127.0.0.1");
-            env.put("PORT", Integer.toString(port));
+            env.put("PORT", Integer.toString(PORT));
             env.put("HOME", profile.getPath());
             env.put("TMPDIR", getCacheDir().getPath());
             env.put("LH_DATA_DIR", new File(profile, "data").getPath());
@@ -118,26 +127,37 @@ public class RuntimeService extends Service {
             builder.redirectErrorStream(true).redirectOutput(new File(getCacheDir(), "runtime.log"));
             synchronized (this) {
                 if (stopping) return;
+                demos = new AndroidDemoRunner(this, demoSocket);
                 process = builder.start();
             }
-            long deadline = System.currentTimeMillis() + 90000;
-            while (!stopping && process.isAlive() && System.currentTimeMillis() < deadline) {
+            long deadline = android.os.SystemClock.elapsedRealtime() + 90000;
+            while (!stopping && process.isAlive() && android.os.SystemClock.elapsedRealtime() < deadline) {
                 HttpURLConnection connection = null;
                 try {
-                    connection = (HttpURLConnection) new URL(origin + "/api/settings").openConnection();
+                    connection = (HttpURLConnection) new URL(origin + "/__android_ready").openConnection();
                     connection.setRequestProperty("Cookie", "lh_android=" + token);
                     connection.setConnectTimeout(1000);
                     connection.setReadTimeout(2000);
-                    if (connection.getResponseCode() == 200) { ready = true; break; }
+                    if (connection.getResponseCode() == 204) {
+                        synchronized (this) {
+                            if (stopping) return;
+                            ready = true;
+                        }
+                        publishState();
+                        break;
+                    }
                 } catch (IOException ignored) { /* Next is still starting. */ }
                 finally { if (connection != null) connection.disconnect(); }
-                Thread.sleep(250);
+                Thread.sleep(40);
             }
             if (!ready && !stopping) throw new IOException("The local server did not start. Reopen the app to retry.");
             int status = process.waitFor();
             if (!stopping) throw new IOException("The local server stopped (" + status + "). Reopen the app to retry.");
         } catch (Exception error) {
-            if (!stopping) { failure = error.getMessage(); stopSelf(); }
+            if (!stopping) {
+                failure = error.getMessage() == null ? "Unknown runtime error" : error.getMessage();
+                stopSelf();
+            }
         }
     }
 
@@ -185,13 +205,18 @@ public class RuntimeService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override public void onTimeout(int startId, int type) { failure = "Android paused the background server. Reopen LearnHarness to continue."; stopSelf(); }
     @Override public void onDestroy() {
-        stopping = true;
         idleHandler.removeCallbacksAndMessages(null);
-        if (instance == this) instance = null;
-        ready = false;
-        synchronized (this) { if (process != null) process.destroy(); }
+        synchronized (this) {
+            stopping = true;
+            if (instance == this) {
+                instance = null;
+                ready = false;
+                token = null;
+            }
+            if (process != null) process.destroy();
+        }
         try { if (demos != null) demos.close(); } catch (IOException ignored) { }
-        token = null;
+        publishState();
         super.onDestroy();
     }
 }

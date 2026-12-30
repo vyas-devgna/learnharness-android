@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">LearnHarness</string>
+    <string name="shortcut_new_lesson">New lesson</string>
+    <string name="shortcut_practice">Quick practice</string>
+    <string name="shortcut_graph">Knowledge graph</string>
+    <string name="shortcut_resume">Continue learning</string>
+    <string name="share_text_too_long">Share up to 8,000 characters. Use Import notes for more.</string>
+    <string name="share_pdf_title">Import shared PDF?</string>
+    <string name="share_pdf_explanation">LearnHarness will import this PDF as notes. Your configured AI provider may receive extracted text.</string>
+    <string name="share_pdf_import">Import PDF</string>
+    <string name="share_pdf_working">Importing shared PDF…</string>
+    <string name="share_pdf_done">Shared PDF imported. Open the knowledge graph to see the result.</string>
+    <string name="share_pdf_error">Could not import the shared PDF. Check your provider setup and file size, then try Import notes.</string>
+</resources>

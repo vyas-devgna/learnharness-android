@@ -52,10 +52,16 @@ if (require.main === module) {
     recoverDataRestore(process.env.LH_DATA_DIR);
     const emit = http.Server.prototype.emit;
     http.Server.prototype.emit = function (event, ...args) {
-        if ((event === 'request' || event === 'upgrade') && this.address()?.port === port && !authorized(args[0], port, token)) {
-            if (event === 'upgrade') args[1].destroy();
-            else { args[1].writeHead(403, { 'Cache-Control': 'no-store' }); args[1].end('Open LearnHarness from its app.'); }
-            return true;
+        if ((event === 'request' || event === 'upgrade') && this.address()?.port === port) {
+            if (!authorized(args[0], port, token)) {
+                if (event === 'upgrade') args[1].destroy();
+                else { args[1].writeHead(403, { 'Cache-Control': 'no-store' }); args[1].end('Open LearnHarness from its app.'); }
+                return true;
+            }
+            if (event === 'request' && args[0].method === 'GET' && args[0].url === '/__android_ready') {
+                args[1].writeHead(204, { 'Cache-Control': 'no-store' }).end();
+                return true;
+            }
         }
         return emit.call(this, event, ...args);
     };

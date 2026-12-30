@@ -1,0 +1,22 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="new_lesson" android:enabled="true" android:icon="@drawable/app_icon"
+        android:shortcutShortLabel="@string/shortcut_new_lesson">
+        <intent android:action="io.github.vyasdevgna.learnharness.NEW_LESSON"
+            android:targetPackage="io.github.vyasdevgna.learnharness" android:targetClass="ai.learnharness.android.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="practice" android:enabled="true" android:icon="@drawable/app_icon"
+        android:shortcutShortLabel="@string/shortcut_practice">
+        <intent android:action="io.github.vyasdevgna.learnharness.PRACTICE"
+            android:targetPackage="io.github.vyasdevgna.learnharness" android:targetClass="ai.learnharness.android.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="graph" android:enabled="true" android:icon="@drawable/app_icon"
+        android:shortcutShortLabel="@string/shortcut_graph">
+        <intent android:action="io.github.vyasdevgna.learnharness.GRAPH"
+            android:targetPackage="io.github.vyasdevgna.learnharness" android:targetClass="ai.learnharness.android.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="resume" android:enabled="true" android:icon="@drawable/app_icon"
+        android:shortcutShortLabel="@string/shortcut_resume">
+        <intent android:action="io.github.vyasdevgna.learnharness.RESUME"
+            android:targetPackage="io.github.vyasdevgna.learnharness" android:targetClass="ai.learnharness.android.MainActivity" />
+    </shortcut>
+</shortcuts>

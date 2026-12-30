@@ -9,7 +9,7 @@ import importPlugin from "eslint-plugin-import";
  * way — this is not a style linter.
  *
  *   components/**  →  "@/src/core"  (the pure core barrel) — ONLY
- *   app/**         →  "@/src/core" + "@/src/server" (the server barrel) — ONLY
+ *   app/**         →  "@/src/core" + the server entry points — ONLY
  *   src/core/**    →  never imports src/agent, src/server, src/store (pure
  *                    core: adapters implement core/ports.ts, never the reverse)
  *   src/agent/**   →  never imports src/server, src/store (dependencies —
@@ -50,9 +50,9 @@ export default defineConfig([
 						{
 							target: "./app",
 							from: "./src",
-							except: ["./core/index.ts", "./server/index.ts"],
+							except: ["./core/index.ts", "./server/index.ts", "./server/settings-read.ts"],
 							message:
-								"app/ (transport + server components) imports ONLY the barrels: `@/src/core` and `@/src/server` (architecture: docs/architecture.md).",
+								"app/ imports src/ only through the core, server, or read-only settings entry points (architecture: docs/architecture.md).",
 						},
 						{
 							target: "./src/core",

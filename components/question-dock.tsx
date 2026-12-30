@@ -408,6 +408,7 @@ function QuestionDockForm({
 			text: answerTextRef.current,
 			confidenceIndex: confIdx,
 		});
+		window.lhAndroidCommand?.("answer-haptic");
 		onSubmit(buildAnswer(qd, req, toolName));
 	};
 

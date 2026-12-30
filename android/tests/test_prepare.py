@@ -9,6 +9,13 @@ from android import prepare
 
 
 class PrepareTests(unittest.TestCase):
+    def test_android_omits_build_assets_and_keeps_runtime_assets(self):
+        for omitted in ["docs/assets/banner.png", "build/icon.icns", "package-lock.json", "node_modules/a/worker.mjs.map"]:
+            self.assertTrue(prepare.omit_android_build_file(Path(omitted)), omitted)
+        for kept in ["public/banner.png", "node_modules/a/package.json", "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+                     "android-notices/SOURCES.txt", "node_modules/a/LICENSE", "src/agent/prompts/teacher/20-teaching.md"]:
+            self.assertFalse(prepare.omit_android_build_file(Path(kept)), kept)
+
     def test_parse_inrelease_sha256_accepts_single_valid_entry(self):
         digest = "a" * 64
         text = (

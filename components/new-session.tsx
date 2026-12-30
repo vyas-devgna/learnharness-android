@@ -80,6 +80,7 @@ export function DraftShell({
 	onOpenPicker,
 	onClearPicks,
 	overlay,
+	sharedPrompt,
 }: {
 	busy: boolean;
 	text: string;
@@ -107,6 +108,7 @@ export function DraftShell({
 	 *  the graph view (the overlay fills its column, never the sidebar).
 	 *  Passed as a node so the pick state stays in NewSession. */
 	overlay?: ReactNode;
+	sharedPrompt?: ReactNode;
 }) {
 	// Voice dictation (STT wave, 2026-09-17): finals append at the end of the
 	// draft text (via the parent's onChange — the truth lives there); the
@@ -182,6 +184,7 @@ export function DraftShell({
 						<div className="h-24 bg-gradient-to-t from-background via-background/85 to-transparent" />
 						<div className="lh-composer-dock bg-background pb-4">
 							<div className={DOCK}>
+								{sharedPrompt}
 								<ComposerActions
 									picker={(picks.length > 0 || mode === "practice") && (
 										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} />
@@ -240,6 +243,18 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 	const applyText = (v: string) => {
 		textRef.current = v;
 		setText(v);
+	};
+	const [sharedText, setSharedText] = useState<string | null>(null);
+	useEffect(() => {
+		if (!navigator.userAgent.includes("LearnHarnessAndroid")) return;
+		const read = () => setSharedText(sessionStorage.getItem("lh-android-share"));
+		window.addEventListener("lh-android-share", read);
+		read();
+		return () => window.removeEventListener("lh-android-share", read);
+	}, []);
+	const dismissShare = () => {
+		sessionStorage.removeItem("lh-android-share");
+		setSharedText(null);
 	};
 	const [busy, setBusy] = useState(false);
 	const startingRef = useRef(false);
@@ -330,6 +345,18 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 				picks={picks}
 				onOpenPicker={openPicker}
 				onClearPicks={() => applyPicks([])}
+				sharedPrompt={sharedText && (
+					<div className="pointer-events-auto mb-2 rounded-lg border bg-background px-3 pt-2 text-sm">
+						<p>Text shared from Android</p>
+						<div className="flex flex-wrap justify-end gap-1">
+							<button type="button" className="min-h-12 rounded-md px-3 text-muted-foreground" onClick={dismissShare}>Dismiss</button>
+							<button type="button" className="min-h-12 rounded-md px-3 underline" onClick={() => {
+								applyText(textRef.current ? `${textRef.current}\n\n${sharedText}` : sharedText);
+								dismissShare();
+							}} disabled={busy}>Add to draft</button>
+						</div>
+					</div>
+				)}
 				overlay={
 					// THE PICKER (owner round 10b): hosted INSIDE the content
 					// column — absolute inset-0 resolves to the column's relative

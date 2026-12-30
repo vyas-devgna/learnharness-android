@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DownloadIcon, GitMergeIcon, LockIcon, ShieldCheckIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react";
+import { useAndroidHost } from "@/lib/android-host";
 
 interface Summary {
 	sessions: number;
@@ -11,6 +12,7 @@ interface Summary {
 }
 
 export function BackupRestoreSection() {
+	const android = useAndroidHost();
 	const input = useRef<HTMLInputElement>(null);
 	const [file, setFile] = useState<File | null>(null);
 	const [password, setPassword] = useState("");
@@ -20,6 +22,14 @@ export function BackupRestoreSection() {
 	const [confirmReplace, setConfirmReplace] = useState(false);
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
+	const [automatic, setAutomatic] = useState<{ enabled: boolean; message: string } | null>(null);
+	useEffect(() => {
+		if (!android) return;
+		const receive = (event: Event) => setAutomatic((event as CustomEvent<{ enabled: boolean; message: string }>).detail);
+		window.addEventListener("lh-android-backup", receive);
+		window.lhAndroidCommand?.("backup-status");
+		return () => window.removeEventListener("lh-android-backup", receive);
+	}, [android]);
 
 	async function createBackup() {
 		setBusy(true);
@@ -155,6 +165,26 @@ export function BackupRestoreSection() {
 			)}
 			{message && <p role="status" className="break-words text-xs text-muted-foreground">{message}</p>}
 			{error && <p role="alert" className="break-words text-xs text-red-500">{error}</p>}
+			{automatic && (
+				<details className="border-t border-border pt-2 text-xs text-muted-foreground">
+					<summary className="min-h-12 cursor-pointer py-3 text-sm text-foreground">Automatic encrypted backups</summary>
+					<p>Save a new backup when you open the app after a week. Android protects the saved password on this phone. Keep a copy of the password for restore and remove old backups from the chosen folder as needed.</p>
+					<p role="status" className="my-2">{automatic.message}</p>
+					<div className="flex flex-wrap gap-2">
+						{automatic.enabled ? (
+							<>
+								<button type="button" className="min-h-12 rounded-sm border border-border px-3" onClick={() => window.lhAndroidCommand?.("backup-run")}>Back up now</button>
+								<button type="button" className="min-h-12 rounded-sm border border-border px-3" onClick={() => window.lhAndroidCommand?.("backup-disable")}>Turn off</button>
+							</>
+						) : (
+							<button type="button" className="min-h-12 rounded-sm border border-border px-3 disabled:opacity-50" disabled={password.length < 12} onClick={() => {
+								window.lhAndroidCommand?.("backup-enable", undefined, password);
+								setPassword("");
+							}}>Choose backup folder</button>
+						)}
+					</div>
+				</details>
+			)}
 		</div>
 	);
 }

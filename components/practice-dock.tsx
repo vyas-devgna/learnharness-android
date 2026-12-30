@@ -74,6 +74,7 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 		if (text.length === 0) return;
 		thinkingRef.current = "";
 		setThinking("");
+		window.lhAndroidCommand?.("answer-haptic");
 		onSubmit(text);
 	};
 

@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2Icon, MicIcon } from "lucide-react";
-import { useSettingsDialog } from "@/components/settings/settings-dialog";
+import { useSettingsDialog } from "@/components/settings/settings-dialog-provider";
 import { Hint } from "@/components/ui/hint";
 import { deepgramListenUrl, type DictationLanguage } from "@/src/core";
 import { useDictationLanguage } from "@/components/dictation-preference";
 import { setDictationActive } from "@/components/dictation-state";
+import type { AndroidSpeechEvent } from "@/lib/android-host";
 export { isDictationActive } from "@/components/dictation-state";
 
 /**
@@ -312,6 +313,7 @@ export function useDictation({ append }: { append: (text: string) => void }): Di
 	 *  cleared at teardown so a dead run's audio can't leak into the next. */
 	const pendingRef = useRef<ArrayBuffer[]>([]);
 	const genRef = useRef(0); // stale-handler guard (dictate pattern)
+	const androidRun = useRef<string | null>(null);
 	const safetyRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const reconnectsRef = useRef(0);
 	/** The deferred transcript (owner round 2): finals land here during the
@@ -334,6 +336,12 @@ export function useDictation({ append }: { append: (text: string) => void }): Di
 	/** Full teardown of one run's machinery. Idempotent; generation-guarded by callers. */
 	const cleanup = useCallback((warmNext = true) => {
 		genRef.current++;
+		if (androidRun.current) {
+			const id = androidRun.current;
+			androidRun.current = null;
+			window.lhAndroidCommand?.("dictate-cancel", id);
+			warmNext = false;
+		}
 		setDictationActive(false);
 		flush(); // the deferred transcript appears when the run ends (owner round 2)
 		if (safetyRef.current) {
@@ -362,7 +370,7 @@ export function useDictation({ append }: { append: (text: string) => void }): Di
 		for (const w of waitersRef.current.splice(0)) w();
 		// Pre-mint for the next run (mitigation D) — best-effort; a keyless
 		// page just doesn't warm.
-		if (warmNext) warmTokens.refresh();
+		if (warmNext && !window.lhAndroidOnDeviceDictation) warmTokens.refresh();
 	}, []);
 
 	/** Open the Deepgram socket and wire its messages. `gen` guards staleness. */
@@ -448,6 +456,18 @@ export function useDictation({ append }: { append: (text: string) => void }): Di
 			return;
 		}
 		if (gen !== genRef.current) return;
+		if (window.lhAndroidOnDeviceDictation && window.lhAndroidCommand) {
+			const id = crypto.randomUUID();
+			androidRun.current = id;
+			window.lhAndroidCommand("dictate", id, language);
+			safetyRef.current = setTimeout(() => {
+				if (androidRun.current === id) {
+					setError("Android dictation timed out.");
+					cleanup();
+				}
+			}, 60_000);
+			return;
+		}
 
 		// Mitigation D: the warm token (pre-minted at mount / after the last
 		// run) resolves ~instantly; a cold/keyless mint surfaces below. The
@@ -531,6 +551,15 @@ export function useDictation({ append }: { append: (text: string) => void }): Di
 		const gen = genRef.current;
 		if (phase !== "recording" && phase !== "connecting") return;
 		setPhase("stopping");
+		if (androidRun.current) {
+			const id = androidRun.current;
+			if (safetyRef.current) clearTimeout(safetyRef.current);
+			window.lhAndroidCommand?.("dictate-stop", id);
+			safetyRef.current = setTimeout(() => {
+				if (androidRun.current === id) cleanup();
+			}, 3000);
+			return;
+		}
 
 		// Mic dies FIRST — no more audio enqueues (dictate pattern). The
 		// per-run nodes die with it; the AudioContext stays (mitigation C).
@@ -600,8 +629,22 @@ export function useDictation({ append }: { append: (text: string) => void }): Di
 	// page owns ONE hook instance, and only the mounted page's listener is
 	// attached.
 	useEffect(() => {
-		warmTokens.refresh(); // pre-mint at mount (mitigation D) — silent if keyless
+		if (!navigator.userAgent.includes("LearnHarnessAndroid")) warmTokens.refresh();
+		const receive = (event: Event) => {
+			const { id, state, value } = (event as AndroidSpeechEvent).detail;
+			if (id !== androidRun.current) return;
+			if (state === "recording") {
+				setPhase((current) => current === "connecting" ? "recording" : current);
+				return;
+			}
+			androidRun.current = null;
+			if (state === "done" && value) bufferRef.current.push(value);
+			if (state === "error") setError(value);
+			cleanup(false);
+		};
+		window.addEventListener("lh-android-dictation", receive);
 		return () => {
+			window.removeEventListener("lh-android-dictation", receive);
 			// Navigation cancels capture: invalidate every pending await before
 			// releasing resources, and never append into a different page's input.
 			bufferRef.current = [];

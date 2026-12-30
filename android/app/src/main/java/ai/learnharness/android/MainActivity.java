@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.*;
+import android.speech.SpeechRecognizer;
 import android.webkit.*;
 import android.view.*;
 import android.widget.*;
@@ -25,7 +26,17 @@ public class MainActivity extends Activity {
     private PermissionRequest audioRequest;
     private String exportPath;
     private int exportPickerRequest;
-    private boolean loaded;
+    private String loadedToken;
+    private String launchPath;
+    private String sharedText;
+    private Uri sharedPdf;
+    private AndroidSpeech speech;
+    private AndroidAutoBackup automaticBackup;
+    private String backupPassword;
+    private String pendingDictation;
+    private String dictationLanguage;
+    private final Runnable runtimeListener = this::showRuntimeState;
+    private final Runnable checkBackup = () -> automaticBackup.runIfDue(false);
     private static final int MAX_EXPORT = 25 * 1024 * 1024;
 
     @Override public void onCreate(Bundle state) {
@@ -33,8 +44,14 @@ public class MainActivity extends Activity {
         if (state != null) {
             exportPath = state.getString("exportPath");
             exportPickerRequest = state.getInt("exportPickerRequest");
+            launchPath = state.getString("launchPath");
+            sharedText = state.getString("sharedText");
         }
+        else acceptLaunch(getIntent());
         pruneStagedExports();
+        speech = new AndroidSpeech(this, (id, stateName, value) -> speechEvent("lh-android-reading", id, stateName, value),
+            (id, stateName, value) -> speechEvent("lh-android-dictation", id, stateName, value));
+        automaticBackup = new AndroidAutoBackup(getApplicationContext(), message -> runOnUiThread(() -> backupEvent(message)));
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(20, 20, 20));
         if (Build.VERSION.SDK_INT < 35) {
@@ -55,47 +72,160 @@ public class MainActivity extends Activity {
         status = new TextView(this);
         status.setText("Starting LearnHarness…\n\nThe first launch unpacks the app on your phone.");
         status.setTextColor(Color.rgb(230, 230, 230));
+        status.setBackgroundColor(Color.rgb(20, 20, 20));
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setGravity(Gravity.CENTER);
         status.setPadding(32, 32, 32, 32);
         root.addView(status, new FrameLayout.LayoutParams(-1, -1));
-        startForegroundService(new Intent(this, RuntimeService.class));
-        handler.post(this::awaitRuntime);
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, () -> {
             if (web == null) { moveTaskToBack(true); return; }
-            web.evaluateJavascript("(() => { const layer = [...document.querySelectorAll('[data-lh-menu], [role=dialog], [role=menu], [data-testid=cheat-sheet], [data-testid=mermaid-overlay], [data-testid=plan-popup], [data-testid=chain-table-overlay], [data-testid=session-find]')].filter(e=>e.getBoundingClientRect().width>0).at(-1); if(layer) { layer.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); return true; } const sidebar = document.querySelector('.lh-sidebar'); if(sidebar?.getAttribute('aria-hidden') === 'false') { sidebar.querySelector('[aria-label=\"Close sidebar\"]')?.click(); return true; } return false; })()", consumed -> {
-                if (!"true".equals(consumed)) { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
+            WebView active = web;
+            active.evaluateJavascript("(() => { const layer = [...document.querySelectorAll('[data-lh-menu], [role=dialog], [role=menu], [data-testid=cheat-sheet], [data-testid=mermaid-overlay], [data-testid=plan-popup], [data-testid=chain-table-overlay], [data-testid=session-find]')].filter(e=>e.getBoundingClientRect().width>0).at(-1); if(layer) { layer.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); return true; } const sidebar = document.querySelector('.lh-sidebar'); if(sidebar?.getAttribute('aria-hidden') === 'false') { sidebar.querySelector('[aria-label=\"Close sidebar\"]')?.click(); return true; } return false; })()", consumed -> {
+                if (active == web && !"true".equals(consumed)) { if (active.canGoBack()) active.goBack(); else moveTaskToBack(true); }
             });
+        });
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        acceptLaunch(intent);
+        if (web != null && RuntimeService.ready && loadedToken != null) {
+            confirmSharedPdf();
+            String currentUrl = web.getUrl();
+            if (sharedText != null && currentUrl != null && "/chat/new".equals(Uri.parse(currentUrl).getPath())) {
+                launchPath = null;
+                deliverSharedText(web);
+            } else if (launchPath != null && currentUrl != null && local(Uri.parse(currentUrl))) {
+                web.loadUrl(destination(currentUrl, RuntimeService.origin));
+            }
+        }
+    }
+
+    private void acceptLaunch(Intent intent) {
+        String action = intent.getAction();
+        if (Intent.ACTION_SEND.equals(action) && "application/pdf".equals(intent.getType())) {
+            try {
+                Uri stream = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+                if (stream != null && ContentResolver.SCHEME_CONTENT.equals(stream.getScheme())) sharedPdf = stream;
+            } catch (RuntimeException ignored) { }
+        } else if (Intent.ACTION_SEND.equals(action) && "text/plain".equals(intent.getType())) {
+            CharSequence incoming;
+            try { incoming = intent.getCharSequenceExtra(Intent.EXTRA_TEXT); }
+            catch (RuntimeException error) { return; }
+            if (incoming == null) return;
+            if (incoming.length() > 8000) {
+                Toast.makeText(this, R.string.share_text_too_long, Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (incoming.toString().isBlank()) return;
+            sharedText = incoming.toString();
+            launchPath = "/chat/new";
+        } else if ((BuildConfig.APPLICATION_ID + ".NEW_LESSON").equals(action)) {
+            launchPath = "/chat/new";
+        } else if ((BuildConfig.APPLICATION_ID + ".PRACTICE").equals(action)) {
+            launchPath = "/chat/new?mode=practice";
+        } else if ((BuildConfig.APPLICATION_ID + ".GRAPH").equals(action)) {
+            launchPath = "/";
+        } else if ((BuildConfig.APPLICATION_ID + ".RESUME").equals(action)) {
+            launchPath = "/chat/resume";
+        }
+    }
+
+    private void confirmSharedPdf() {
+        if (sharedPdf == null || !RuntimeService.ready) return;
+        Uri pdf = sharedPdf;
+        sharedPdf = null;
+        new AlertDialog.Builder(this).setTitle(R.string.share_pdf_title)
+            .setMessage(R.string.share_pdf_explanation).setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.share_pdf_import, (dialog, button) -> {
+                String origin = RuntimeService.origin;
+                String token = RuntimeService.token;
+                Toast.makeText(this, R.string.share_pdf_working, Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    int message = R.string.share_pdf_error;
+                    try {
+                        if (RuntimeService.ready && token != null) {
+                            SharedPdfImport.importPdf(getContentResolver(), pdf, origin, token);
+                            message = R.string.share_pdf_done;
+                        }
+                    } catch (Exception ignored) { }
+                    int result = message;
+                    runOnUiThread(() -> Toast.makeText(this, result, Toast.LENGTH_LONG).show());
+                }, "learnharness-shared-pdf").start();
+            }).show();
+    }
+
+    private String destination(String currentUrl, String origin) {
+        if (launchPath != null) {
+            String next = origin + launchPath;
+            launchPath = null;
+            return next;
+        }
+        return currentUrl != null && local(Uri.parse(currentUrl)) ? currentUrl : origin;
+    }
+
+    private void deliverSharedText(WebView view) {
+        String text = sharedText;
+        if (text == null) return;
+        view.evaluateJavascript("(() => { if(location.pathname !== '/chat/new') return false; sessionStorage.setItem('lh-android-share', "
+            + JSONObject.quote(text) + "); window.dispatchEvent(new Event('lh-android-share')); return true; })()", result -> {
+            if ("true".equals(result) && text.equals(sharedText)) sharedText = null;
         });
     }
 
     @Override protected void onResume() {
         super.onResume();
         RuntimeService.cancelIdleStop();
-        if (web == null || RuntimeService.ready) return;
-        loaded = false;
-        root.removeView(web);
-        web.destroy();
-        web = null;
-        status.setText("Starting LearnHarness…");
-        status.setVisibility(View.VISIBLE);
-        startForegroundService(new Intent(this, RuntimeService.class));
-        handler.postDelayed(this::awaitRuntime, 250);
+        RuntimeService.stateListener = runtimeListener;
+        if (RuntimeService.ready) {
+            showRuntimeState();
+            handler.postDelayed(checkBackup, 3000);
+        }
+        else startRuntime();
     }
 
     @Override protected void onStop() {
         super.onStop();
+        if (RuntimeService.stateListener == runtimeListener) RuntimeService.stateListener = null;
+        handler.removeCallbacks(checkBackup);
+        speech.stopReading();
+        if (pendingDictation == null) speech.cancelListening();
         RuntimeService.requestIdleStop();
     }
 
-    private void awaitRuntime() {
+    private void startRuntime() {
+        status.setOnClickListener(null);
+        status.setText(web == null ? "Starting LearnHarness…\n\nThe first launch unpacks the app on your phone." : "Restarting LearnHarness…");
+        status.setVisibility(View.VISIBLE);
+        startForegroundService(new Intent(this, RuntimeService.class));
+    }
+
+    private void showRuntimeState() {
         if (isFinishing() || isDestroyed()) return;
         if (RuntimeService.failure != null) {
+            loadedToken = null;
             status.setText("LearnHarness could not start.\n\n" + RuntimeService.failure + "\n\nTap to retry.");
-            status.setOnClickListener(view -> { status.setOnClickListener(null); status.setText("Starting LearnHarness…"); startForegroundService(new Intent(this, RuntimeService.class)); handler.postDelayed(this::awaitRuntime, 500); });
-        } else if (RuntimeService.ready && !loaded) {
-            loaded = true;
-            openApp();
-        } else handler.postDelayed(this::awaitRuntime, 250);
+            status.setVisibility(View.VISIBLE);
+            status.setOnClickListener(view -> startRuntime());
+        } else if (RuntimeService.ready && !java.util.Objects.equals(RuntimeService.token, loadedToken)) {
+            if (web == null) createWebView();
+            WebView active = web;
+            String currentUrl = active.getUrl();
+            String origin = RuntimeService.origin;
+            String token = RuntimeService.token;
+            loadedToken = token;
+            CookieManager.getInstance().setCookie(origin, "lh_android=" + token + "; Path=/; HttpOnly; SameSite=Strict", saved -> {
+                if (active != web || !RuntimeService.ready || !token.equals(RuntimeService.token)) return;
+                if (!Boolean.TRUE.equals(saved)) {
+                    loadedToken = null;
+                    status.setText("The local session could not open. Tap to retry.");
+                    status.setVisibility(View.VISIBLE);
+                    status.setOnClickListener(view -> showRuntimeState());
+                    return;
+                }
+                active.loadUrl(destination(currentUrl, origin));
+            });
+        }
     }
 
     private boolean local(Uri uri) {
@@ -110,7 +240,7 @@ public class MainActivity extends Activity {
     }
 
     @SuppressWarnings("SetJavaScriptEnabled")
-    private void openApp() {
+    private void createWebView() {
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(20, 20, 20));
         WebSettings settings = web.getSettings();
@@ -126,7 +256,6 @@ public class MainActivity extends Activity {
         settings.setUserAgentString(settings.getUserAgentString() + " LearnHarnessAndroid");
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setCookie(RuntimeService.origin, "lh_android=" + RuntimeService.token + "; Path=/; HttpOnly; SameSite=Strict");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
@@ -137,6 +266,11 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView view, String url) {
                 if (!local(Uri.parse(url))) return;
                 status.setVisibility(View.GONE);
+                status.setOnClickListener(null);
+                handler.removeCallbacks(checkBackup);
+                handler.postDelayed(checkBackup, 3000);
+                confirmSharedPdf();
+                if ("/chat/new".equals(Uri.parse(url).getPath())) deliverSharedText(view);
                 // The message port is delivered only to the app's main frame, never demo iframes.
                 if (exportPort != null) exportPort.close();
                 WebMessagePort[] ports = view.createWebMessageChannel();
@@ -146,13 +280,22 @@ public class MainActivity extends Activity {
                         try {
                             if (message.getData() == null || message.getData().length() > MAX_EXPORT) return;
                             JSONObject payload = new JSONObject(message.getData());
+                            if (payload.has("command")) {
+                                if (port == exportPort && view == web && view.getUrl() != null && local(Uri.parse(view.getUrl()))) nativeCommand(payload);
+                                return;
+                            }
                             saveDocument(payload.getString("name"), payload.getString("mime"), payload.getString("text").getBytes(java.nio.charset.StandardCharsets.UTF_8));
                         } catch (JSONException error) { Toast.makeText(MainActivity.this, "Cannot export this file", Toast.LENGTH_LONG).show(); }
                     }
                 });
                 String nonce = java.util.UUID.randomUUID().toString();
-                view.evaluateJavascript("window.addEventListener('message', function receive(e) { if(e.data !== " + JSONObject.quote(nonce) + " || !e.ports[0]) return; window.removeEventListener('message', receive); const port=e.ports[0]; window.lhAndroidSaveText=(name,text,mime)=>port.postMessage(JSON.stringify({name,text,mime})); });", ignored ->
+                boolean dictationAvailable = SpeechRecognizer.isOnDeviceRecognitionAvailable(MainActivity.this);
+                view.evaluateJavascript("window.addEventListener('message', function receive(e) { if(e.data !== " + JSONObject.quote(nonce) + " || !e.ports[0]) return; window.removeEventListener('message', receive); const port=e.ports[0]; window.lhAndroidSaveText=(name,text,mime)=>port.postMessage(JSON.stringify({name,text,mime})); window.lhAndroidCommand=(command,id,value)=>port.postMessage(JSON.stringify({command,id,value})); window.lhAndroidOnDeviceDictation=" + dictationAvailable + "; window.dispatchEvent(new Event('lh-android-bridge')); });", ignored ->
                     view.postWebMessage(new WebMessage(nonce, new WebMessagePort[]{ports[1]}), Uri.parse(RuntimeService.origin)));
+            }
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                speech.stopReading();
+                speech.cancelListening();
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
@@ -160,7 +303,7 @@ public class MainActivity extends Activity {
                     status.setText("The local page could not load. Tap to retry.");
                     status.setOnClickListener(v -> {
                         if (RuntimeService.ready) web.reload();
-                        else { loaded = false; root.removeView(web); web.destroy(); web = null; startForegroundService(new Intent(MainActivity.this, RuntimeService.class)); handler.postDelayed(MainActivity.this::awaitRuntime, 500); }
+                        else startRuntime();
                     });
                 }
             }
@@ -221,7 +364,6 @@ public class MainActivity extends Activity {
             }
         });
         root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
-        web.loadUrl(RuntimeService.origin);
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
@@ -231,10 +373,109 @@ public class MainActivity extends Activity {
             else audioRequest.deny();
             audioRequest = null;
         }
+        if (code == 4 && pendingDictation != null) {
+            String id = pendingDictation;
+            pendingDictation = null;
+            if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) speech.listen(id, dictationLanguage);
+            else speechEvent("lh-android-dictation", id, "error", "Microphone permission denied");
+        }
+    }
+
+    private void nativeCommand(JSONObject payload) {
+        String command = payload.optString("command");
+        if (command.startsWith("backup-")) {
+            backupCommand(command, payload.optString("value"));
+            return;
+        }
+        if (command.equals("answer-haptic")) {
+            web.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+            return;
+        }
+        String id = payload.optString("id");
+        if (!id.matches("[a-f0-9-]{36}")) return;
+        String value = payload.optString("value");
+        switch (command) {
+            case "read":
+                if (!value.isBlank() && value.length() <= 40000) speech.read(id, value);
+                break;
+            case "read-stop":
+                speech.stopReading(id);
+                break;
+            case "dictate":
+                if (!value.matches("[a-zA-Z0-9-]{1,24}")) return;
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) speech.listen(id, value);
+                else {
+                    pendingDictation = id;
+                    dictationLanguage = value;
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 4);
+                }
+                break;
+            case "dictate-stop":
+                speech.stopListening(id);
+                break;
+            case "dictate-cancel":
+                if (id.equals(pendingDictation)) pendingDictation = null;
+                speech.cancelListening(id);
+                break;
+        }
+    }
+
+    private void speechEvent(String event, String id, String state, String value) {
+        if (web == null) return;
+        web.evaluateJavascript("window.dispatchEvent(new CustomEvent(" + JSONObject.quote(event)
+            + ", {detail:{id:" + JSONObject.quote(id) + ",state:" + JSONObject.quote(state) + ",value:"
+            + JSONObject.quote(value) + "}}))", null);
+    }
+
+    private void backupCommand(String command, String value) {
+        switch (command) {
+            case "backup-status":
+                backupEvent(automaticBackup.summary());
+                break;
+            case "backup-disable":
+                automaticBackup.disable();
+                backupEvent(automaticBackup.summary());
+                break;
+            case "backup-run":
+                if (automaticBackup.enabled()) {
+                    backupEvent("Saving encrypted backup…");
+                    automaticBackup.runIfDue(true);
+                }
+                break;
+            case "backup-enable":
+                if (value.length() < 12 || value.length() > 1024 || backupPassword != null) return;
+                backupPassword = value;
+                Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try { startActivityForResult(picker, 5); }
+                catch (ActivityNotFoundException error) {
+                    backupPassword = null;
+                    backupEvent("No Android folder picker is available.");
+                }
+                break;
+        }
+    }
+
+    private void backupEvent(String message) {
+        if (web == null || isDestroyed()) return;
+        web.evaluateJavascript("window.dispatchEvent(new CustomEvent('lh-android-backup', {detail:{enabled:"
+            + automaticBackup.enabled() + ",message:" + JSONObject.quote(message) + "}}))", null);
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == 5) {
+            String password = backupPassword;
+            backupPassword = null;
+            if (result == RESULT_OK && password != null && data != null && data.getData() != null) {
+                try {
+                    automaticBackup.enable(data.getData(), password, data.getFlags());
+                    backupEvent(automaticBackup.summary());
+                    automaticBackup.runIfDue(true);
+                } catch (Exception error) { backupEvent("Could not use this folder. Choose a writable folder and try again."); }
+            } else backupEvent(automaticBackup.summary());
+            return;
+        }
         if (code == 1 && fileCallback != null) { fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); fileCallback = null; }
         if (code == exportPickerRequest && code == 3) {
             File staged = exportPath == null ? null : new File(exportPath);
@@ -274,20 +515,23 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("exportPath", exportPath);
         state.putInt("exportPickerRequest", exportPickerRequest);
+        state.putString("launchPath", launchPath);
+        state.putString("sharedText", sharedText);
         super.onSaveInstanceState(state);
     }
 
     private void recoverRenderer() {
+        speech.stopReading();
+        speech.cancelListening();
         if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
         if (audioRequest != null) { audioRequest.deny(); audioRequest = null; }
         if (exportPort != null) { exportPort.close(); exportPort = null; }
         if (web != null) { root.removeView(web); web.destroy(); web = null; }
-        loaded = false;
+        loadedToken = null;
         status.setText("LearnHarness is restoring this screen…");
         status.setVisibility(View.VISIBLE);
-        if (!RuntimeService.ready) startForegroundService(new Intent(this, RuntimeService.class));
-        handler.removeCallbacksAndMessages(null);
-        handler.post(this::awaitRuntime);
+        if (RuntimeService.ready) showRuntimeState();
+        else startRuntime();
     }
 
     private void pruneStagedExports() {
@@ -298,10 +542,12 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (RuntimeService.stateListener == runtimeListener) RuntimeService.stateListener = null;
         handler.removeCallbacksAndMessages(null);
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         if (audioRequest != null) audioRequest.deny();
         if (exportPort != null) exportPort.close();
+        speech.close();
         if (web != null) { root.removeView(web); web.destroy(); }
         super.onDestroy();
     }
