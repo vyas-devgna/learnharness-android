@@ -17,7 +17,7 @@ This is the current implementation reference for the released app: a Next.js app
 The import restrictions in [`eslint.config.mjs`](../eslint.config.mjs) enforce specific boundaries:
 
 - Imports from `components/` into `src/` must use the browser-facing `src/core/index.ts` barrel.
-- Imports from `app/` into `src/` must use the core or server barrel.
+- Imports from `app/` into `src/` must use the core or server barrel, or the read-only settings entry point for initial page state.
 - Core cannot import agent, server or store modules; agents cannot import server or store modules.
 
 These are not a complete hexagonal-architecture proof. Some core modules are Node-bound (for example, graph/coverage hashing), and the core barrel deliberately excludes them. Agents read prompt assets and learner files and perform external operations; their storage and delivery dependencies arrive through injected contexts. `src/server/stores.ts` wires the main storage ports, but other server modules also import adapters, and the server barrel exposes settings/auth/override operations. There is no lint-enforced “only two composition roots” or “one writer per store” rule. Tests import across layers; scripts and Electron are outside these import restrictions.

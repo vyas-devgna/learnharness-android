@@ -1,58 +1,48 @@
 <p align="center">
-  <img src="android/app/src/main/res/drawable-nodpi/app_icon.png" alt="LearnHarness app icon" width="112">
+  <img src="android/app/src/main/res/drawable-nodpi/app_icon.png" alt="" width="88">
 </p>
 
-<h1 align="center">LearnHarness for Android</h1>
+# LearnHarness for Android
 
-<p align="center">An unofficial, standalone Android adaptation of <a href="https://github.com/amosblomqvist/learnharness">LearnHarness</a>, created by <a href="https://github.com/amosblomqvist">Amos Blomqvist</a>.</p>
+**Learn a topic, test your understanding, and build a personal knowledge graph on your phone.**
 
-The Android app packages LearnHarness's existing learning engine and interface in a native Android host. After installation, it runs on the phone without a computer or a remote LearnHarness server. Model features require internet access and a provider connection configured in Settings.
+LearnHarness starts by asking what you already know. It uses your answers to shape the lesson, offers practice, and links ideas across sessions. Bring a question, share a passage from another Android app, or import your own notes.
 
-## Compatibility
+[Download for Android](https://github.com/vyas-devgna/learnharness-android/releases) · [Start your first lesson](docs/user/getting-started.md) · [Help and documentation](docs/index.md)
 
-- Android 13 or newer (API 33+, target SDK 36)
-- ARM64 (`arm64-v8a`) phones (32-bit `armeabi-v7a` and `x86_64` native runtimes are not bundled)
-- Device evidence:
-  - **Xiaomi 2411DRN47I (Android 16):** exercised on an earlier build; not yet rechecked on current `main`.
-  - **Xiaomi 23128PC33I / POCO M6 5G (Android 15, HyperOS 2.0):** reported by a contributor (`AP3A.240905.015.A2` / `2.0.209.0.VGQINXM`) — debug APK installed and local server started.
-  - **Android 15 (API 35) Play Store emulator:** `libnode.so` 26.15.1, native libraries, and Next.js 16.4.3 server verified directly (see [Checks and limits](docs/android.md#checks-and-limits)).
+[![CI](https://github.com/vyas-devgna/learnharness-android/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vyas-devgna/learnharness-android/actions/workflows/ci.yml)
 
-## What works
+## Install and start
 
-- Adaptive lessons, practice, chat history and the learning graph
-- Provider sign-in, including a ChatGPT subscription connection
-- Local file import and export through Android's document picker
-- Password-encrypted backup and restore (**Settings → Backup**)
-- Interactive demo checks in a separate, restricted WebView
-- Layouts adapted for narrow screens, with Android keyboard and Back navigation support
+1. On an **Android 13+ ARM64** phone, download the `arm64-v8a.apk` from [Releases](https://github.com/vyas-devgna/learnharness-android/releases). Open the APK and follow Android's installation prompts.
+2. Open LearnHarness. Under **Settings → Providers**, connect a supported subscription or add your own API key. Select models for the Strong, Cheap, and Vision slots when prompted.
+3. Start a lesson. Try “Teach me how spaced review helps me remember concepts” or share a passage from your browser and edit it before sending.
 
-This adaptation adds no API-key billing or paid service. Your chosen provider may have its own account, subscription or usage terms. Records and provider connections are kept in the app's private storage; uninstalling the app erases them.
+The app runs its server and stores learning records on your phone. Lessons that use AI send relevant content to your selected provider over the internet. Provider account requirements and costs vary. This project adds no product analytics. Read the [privacy guide](docs/user/privacy.md).
 
-## Download and install
+> **Coming from an older Android build?** Create a password-encrypted backup in **Settings → General → Backup**. The signed edition uses a new Android app ID. Install it alongside the old edition, restore the backup, and check your sessions before removing the old app. [Migration and updates](docs/user/backup-and-upgrade.md)
 
-### 1. Pre-release APKs (Recommended)
-Download a build from the [Releases](https://github.com/vyas-devgna/learnharness-android/releases) page:
+## Explore
 
-- **`*-arm64-v8a-debug.apk`** — ARM64 split APK (recommended for modern Android phones)
-- **`*-universal-debug.apk`** — universal APK (currently contains the same `arm64-v8a` native payload because only ARM64 Termux binaries and native bindings are bundled)
-- **`SHA256SUMS.txt`** — SHA-256 digests to verify downloads
+| If you want to… | Start here |
+| --- | --- |
+| Learn a topic and revisit it later | [Lessons and practice](docs/user/lessons-and-practice.md) |
+| Connect a provider or choose models | [Provider setup](docs/user/providers.md) |
+| Import course notes and explore connections | [Knowledge graph and notes](docs/user/knowledge-graph.md) |
+| Fix installation, sign-in, or startup | [Troubleshooting](docs/user/troubleshooting.md) |
+| Build or test the Android app | [Developer guide](docs/android.md) |
+| Report a defect or help with a change | [Contributing](CONTRIBUTING.md) |
 
-Open the APK on your phone, allow installation from unknown sources for your browser or file manager if prompted, and install it.
+## See it in use
 
-### 2. Build via GitHub Actions (No Linux PC)
-Fork this repository, enable workflows in the **Actions** tab, and run the **CI** workflow. When the **Android debug APK** job finishes, download the **`learnharness-apks`** artifact zip, extract the APK you want, and install it on your phone.
+<p align="center">
+  <img src="docs/assets/mobile/lesson.png" alt="A lesson about how plants turn light into stored energy, with a Read aloud control" width="240">
+  <img src="docs/assets/mobile/share-to-draft.png" alt="A new lesson draft with buttons to add text shared from Android or dismiss it" width="240">
+  <img src="docs/assets/mobile/settings-and-backup.png" alt="Android update and encrypted backup controls in General settings" width="240">
+</p>
 
-### 3. Build from source (Linux)
-See [Android build and installation](docs/android.md) for Linux prerequisites, source setup, Termux lockfile updates, ADB install commands, and known limits.
+Mobile Chromium captures with sample learning data and a simulated Android bridge.
 
-> **Signing and upgrades:** Direct-install builds are debug-signed, not Play Store releases. Android requires an in-place update to share the installed app's signing key, and CI runs generate ephemeral debug keys per run. Before installing a build signed with a different key, export an encrypted backup from **Settings → Backup**, uninstall the existing app (which erases local records and provider connections), install the new APK, and restore the backup.
+## Project and license
 
-## Upstream and credits
-
-LearnHarness's learning engine, web interface and Android app icon come from the upstream project by **Amos Blomqvist**. This repository contains an independent Android adaptation maintained by **Vyas Devgna**. It is not an official release and is not endorsed by the upstream developer. See [CREDITS.md](CREDITS.md) and the [upstream repository](https://github.com/amosblomqvist/learnharness).
-
-Showcase thread: [LearnHarness for Android on the upstream repository](https://github.com/amosblomqvist/learnharness/discussions/472).
-
-## License
-
-The source is distributed under the [GNU Affero General Public License v3.0](LICENSE), following the upstream project.
+This is an independent, unofficial Android adaptation of [LearnHarness by Amos Blomqvist](https://github.com/amosblomqvist/learnharness), maintained by Vyas Devgna. See the [upstream showcase discussion](https://github.com/amosblomqvist/learnharness/discussions/472), [credits](CREDITS.md), and [AGPL-3.0-only license](LICENSE).

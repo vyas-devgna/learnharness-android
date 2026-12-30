@@ -52,12 +52,14 @@ npx electron-builder --linux --x64 --publish never
 
 ## CI vs release
 
+The dedicated desktop release and website notification workflows below run in the upstream repository. This Android repository runs standalone build checks in CI.
+
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on main pushes, pull requests, and manual dispatch:
 
 - Typecheck, full deterministic test suite, and lint on Ubuntu.
 - Native renderer/browser-service tests, fresh-trace provider gate, and standalone build/boot-smoke on macOS (`macos-15`), Windows, and Linux. This macOS job does not compile the Icon Composer asset; only release packaging needs the newer runner.
 
-[`.github/workflows/release.yml`](../.github/workflows/release.yml) has two deliberately separate modes:
+[The upstream desktop release workflow](https://github.com/amosblomqvist/learnharness/blob/main/.github/workflows/release.yml) has two deliberately separate modes:
 
 - **Manual / Run workflow:** unsigned rehearsal installers saved as workflow artifacts for 7 days. No signing secrets needed, no release created, and nothing published. macOS notarization is skipped; these are not production macOS installers.
 - **Push `v<package.json version>`:** gates first, then one job creates or reuses a **single draft GitHub Release** before the three OS jobs package/upload their artifacts and update metadata in parallel. This avoids competing draft creation. A published or ambiguous existing release fails the preparation step instead of being modified. Separate runs for the same ref are serialized, never cancelled mid-upload. The tag must match the package version. macOS must sign and notarize successfully; missing secrets fail loudly. The workflow never publishes the draft. After all three packaging jobs succeed, a final read-only **Verify draft release** job (below) fails the run unless that draft is complete and self-consistent.
@@ -115,4 +117,4 @@ Packaged apps check at startup and every 24 hours by default, download available
 
 Sources: [`electron/main.cjs`](../electron/main.cjs), [`electron/preload.cjs`](../electron/preload.cjs), and [`update-settings.tsx`](../components/settings/update-settings.tsx).
 
-After a stable release is published, [`.github/workflows/notify-website.yml`](../.github/workflows/notify-website.yml) dispatches `desktop-release-published` with the tag to `amosblomqvist/learnharness-web`, using the separately scoped `WEBSITE_DISPATCH_TOKEN` secret. Drafts and prereleases do not trigger that job. A successful HTTP 204 means the website update was **queued**, not that deployment or public links have been verified.
+After a stable release is published, [the upstream website notification workflow](https://github.com/amosblomqvist/learnharness/blob/main/.github/workflows/notify-website.yml) dispatches `desktop-release-published` with the tag to `amosblomqvist/learnharness-web`, using the separately scoped `WEBSITE_DISPATCH_TOKEN` secret. Drafts and prereleases do not trigger that job. A successful HTTP 204 means the website update was **queued**, not that deployment or public links have been verified.
